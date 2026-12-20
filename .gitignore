@@ -1,0 +1,45 @@
+# --- Environment files (never commit secrets) ---
+.env
+.env.*
+*.env
+!.env.example
+
+# --- Python ---
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# --- Node ---
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# --- Docker / logs ---
+*.log
+
+# --- Terraform ---
+.terraform/
+*.tfstate*
+
+# --- Jupyter ---
+.ipynb_checkpoints/
+
+# --- ML artifacts ---
+*.pkl
+# Anchored on purpose: a bare `models/` would also hide source packages such as
+# backend/app/models/.
+/models/
+/backend/models/
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+
+# --- IDE ---
+.idea/
+.vscode/
