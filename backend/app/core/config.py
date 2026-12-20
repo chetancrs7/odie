@@ -1,0 +1,63 @@
+"""Typed application settings, loaded from the environment and `.env` files."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+REPO_ROOT = BACKEND_DIR.parent
+
+
+class Settings(BaseSettings):
+    """Application settings.
+
+    Precedence, highest first: environment variables, `backend/.env`, the repo-root
+    `.env`, then the local-development defaults below.
+    """
+
+    model_config = SettingsConfigDict(
+        # Later files win, so backend/.env overrides the repo-root .env.
+        env_file=(REPO_ROOT / ".env", BACKEND_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Application
+    app_env: Literal["local", "staging", "production"] = "local"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    frontend_origin: str = "http://localhost:5173"
+
+    # Postgres (pgvector)
+    database_url: SecretStr = SecretStr("postgresql+psycopg://odie:odie_dev_pw@localhost:5432/odie")
+
+    # AWS (LocalStack)
+    aws_endpoint_url: str = "http://localhost:4566"
+    aws_access_key_id: str = "test"
+    aws_secret_access_key: SecretStr = SecretStr("test")
+    aws_default_region: str = "us-east-1"
+
+    # External APIs
+    groq_api_key: SecretStr = SecretStr("replace_me")
+    odds_api_key: SecretStr = SecretStr("replace_me")
+
+    # Auth (Keycloak OIDC)
+    oidc_issuer: str = "http://localhost:8080/realms/odie"
+    oidc_audience: str = "odie-web"
+    oidc_client_id: str = "odie-web"
+
+    # Observability (Langfuse)
+    langfuse_database_url: SecretStr = SecretStr(
+        "postgresql://langfuse:langfuse@localhost:5433/langfuse"
+    )
+    langfuse_public_key: str = "pk-lf-local-dev-odie"
+    langfuse_secret_key: SecretStr = SecretStr("sk-lf-local-dev-odie")
+    langfuse_host: str = "http://localhost:3000"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return the process-wide settings, reading the environment only once."""
+    return Settings()

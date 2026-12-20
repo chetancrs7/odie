@@ -1,0 +1,151 @@
+# Odie local development stack.
+#
+#   docker compose up -d                           -> postgres, localstack, keycloak
+#   docker compose --profile observability up -d   -> the above plus Langfuse
+#
+# Every credential in this file is for local development only.
+name: odie
+
+services:
+  # Main application database, with the pgvector extension available.
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: odie
+      POSTGRES_PASSWORD: odie_dev_pw
+      POSTGRES_DB: odie
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U odie -d odie"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - odie-net
+
+  # Local AWS emulator.
+  # Pinned: 4.14.0 is the last release that starts without LOCALSTACK_AUTH_TOKEN.
+  localstack:
+    image: localstack/localstack:4.14.0
+    restart: unless-stopped
+    environment:
+      SERVICES: lambda,dynamodb,s3,events,ssm,iam,sts
+      DEBUG: "1"
+      # Only honoured by licensed LocalStack; the free image resets on restart.
+      PERSISTENCE: "1"
+      AWS_DEFAULT_REGION: us-east-1
+    ports:
+      - "4566:4566"
+    volumes:
+      - localstack_data:/var/lib/localstack
+      # LocalStack starts Lambda functions as sibling containers.
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:4566/_localstack/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - odie-net
+
+  # OIDC identity provider; imports the `odie` realm on first start.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    restart: unless-stopped
+    command: start-dev --import-realm
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+      KC_HTTP_ENABLED: "true"
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./infra/keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    healthcheck:
+      # The image ships neither curl nor wget, so request
+      # http://localhost:9000/health/ready through bash's /dev/tcp.
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/localhost/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"status": "UP"' <&3
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 45s
+    networks:
+      - odie-net
+
+  # Dedicated database for Langfuse.
+  langfuse-postgres:
+    image: postgres:16
+    profiles: ["observability"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: langfuse
+      POSTGRES_DB: langfuse
+    ports:
+      - "5433:5432"
+    volumes:
+      - langfuse_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse -d langfuse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - odie-net
+
+  # LLM observability. v2 is the last major that runs as a single container.
+  langfuse:
+    image: langfuse/langfuse:2
+    profiles: ["observability"]
+    restart: unless-stopped
+    depends_on:
+      langfuse-postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://langfuse:langfuse@langfuse-postgres:5432/langfuse
+      NEXTAUTH_SECRET: some-random-string-change-me
+      SALT: some-random-string-change-me
+      NEXTAUTH_URL: http://localhost:3000
+      # Listen on all interfaces so the in-container healthcheck can connect.
+      HOSTNAME: 0.0.0.0
+      LANGFUSE_INIT_ORG_ID: odie-org
+      LANGFUSE_INIT_PROJECT_ID: odie-project
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: pk-lf-local-dev-odie
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: sk-lf-local-dev-odie
+      LANGFUSE_INIT_USER_EMAIL: admin@odie.local
+      LANGFUSE_INIT_USER_NAME: admin
+      LANGFUSE_INIT_USER_PASSWORD: odie-langfuse-dev
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/public/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - odie-net
+
+volumes:
+  pgdata:
+  localstack_data:
+  langfuse_pgdata:
+
+networks:
+  odie-net:
+    driver: bridge
