@@ -34,7 +34,7 @@ services:
     image: localstack/localstack:4.14.0
     restart: unless-stopped
     environment:
-      SERVICES: lambda,dynamodb,s3,events,ssm,iam,sts
+      SERVICES: lambda,dynamodb,s3,events,ssm,iam,sts,logs
       DEBUG: "1"
       # Only honoured by licensed LocalStack; the free image resets on restart.
       PERSISTENCE: "1"
