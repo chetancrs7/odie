@@ -73,3 +73,66 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+
+  terraform:
+    runs-on: ubuntu-latest
+    env:
+      TF_IN_AUTOMATION: "1"
+      TF_VAR_localstack_endpoint: http://localhost:4566
+      TF_VAR_odds_api_key: placeholder-ci
+    services:
+      localstack:
+        # Same pin as docker-compose.yml: the last release that starts without an auth token.
+        image: localstack/localstack:4.14.0
+        ports:
+          - 4566:4566
+        env:
+          SERVICES: s3,dynamodb,iam,ssm,events,logs,sts
+          DEBUG: 1
+        options: >-
+          --health-cmd="curl -sf http://localhost:4566/_localstack/health || exit 1"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.9.0"
+      - name: Terraform fmt
+        working-directory: infra/terraform
+        run: terraform fmt -check -recursive
+      - name: Terraform init
+        working-directory: infra/terraform
+        run: terraform init -input=false
+      - name: Terraform validate
+        working-directory: infra/terraform
+        run: terraform validate
+      - name: Terraform apply against LocalStack
+        working-directory: infra/terraform
+        run: terraform apply -auto-approve -input=false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install backend deps
+        working-directory: backend
+        run: uv sync --locked
+        env:
+          UV_PYTHON: "3.11"
+      - name: Verify AWS resources
+        working-directory: backend
+        env:
+          AWS_ENDPOINT_URL: http://localhost:4566
+          AWS_ACCESS_KEY_ID: test
+          AWS_SECRET_ACCESS_KEY: test
+          AWS_DEFAULT_REGION: us-east-1
+          APP_ENV: local
+        run: uv run python -m scripts.verify_aws_resources
+      - name: Terraform destroy (verify cleanup works)
+        if: always()
+        working-directory: infra/terraform
+        run: terraform destroy -auto-approve -input=false
