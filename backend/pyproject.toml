@@ -60,3 +60,4 @@ testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+markers = ["db: needs a migrated Postgres database; skipped when it is unreachable"]

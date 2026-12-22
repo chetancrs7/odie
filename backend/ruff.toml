@@ -4,3 +4,7 @@ target-version = "py311"
 [lint]
 # pycodestyle, pyflakes, isort, bugbear, pyupgrade
 select = ["E", "F", "I", "B", "UP"]
+
+[lint.isort]
+# The migrations folder backend/alembic/ would otherwise make this look first-party.
+known-third-party = ["alembic"]

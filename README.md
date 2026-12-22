@@ -27,6 +27,7 @@ make dev-up
 
 # 4. Backend: http://localhost:8000/docs
 make backend-install
+make db-bootstrap   # create the tables and add sample data
 make backend-dev
 
 # 5. Frontend, in a second terminal: http://localhost:5173
@@ -39,6 +40,11 @@ Other commands:
 | Command | What it does |
 | --- | --- |
 | `make ci` | Runs all linters, the tests and the frontend build |
+| `make db-migrate` | Applies database migrations |
+| `make db-seed-fast` | Adds sample data with hash-based embeddings (no model download) |
+| `make db-seed` | Adds sample data with real embeddings; the first run downloads about 90 MB |
+| `make db-seed-reset` | **Deletes all data**, then runs the fast seed |
+| `make db-reset` | **Deletes all data** and recreates empty tables |
 | `make dev-logs` | Follows the container logs |
 | `make dev-down` | Stops the stack and keeps its data |
 | `make clean` | Stops the stack, **deletes its data volumes** and clears tool caches |
@@ -77,6 +83,15 @@ The `odie` realm is imported when the container starts. If it is missing, run `b
 
 The image is pinned to 4.14.0, the last release that runs without a LocalStack account. Saving state across restarts needs a LocalStack license, so resources are lost when the container restarts.
 
+### Sample data
+
+Seeding does nothing if the database already has matches. Fast embeddings only match identical text, so to try real similarity search, delete the data and seed again with the model:
+
+```bash
+cd backend
+uv run python -m scripts.seed --reset
+```
+
 ### Updating backend dependencies
 
 Edit `backend/pyproject.toml` (or use `uv add`), then regenerate `requirements.txt`:
@@ -92,9 +107,9 @@ uv lock
 } > requirements.txt
 ```
 
-## What's in this branch
+## Current state
 
-Setup only: the repo skeleton, the local Docker stack, dependency manifests, env templates, a FastAPI app with health endpoints, a placeholder home page and CI. There are no agents, database tables, Terraform resources or login yet.
+The repo skeleton, local Docker stack, CI, a FastAPI app with health endpoints, the full database schema with sample data, and a placeholder home page. There are no agents, data endpoints, Terraform resources or login yet.
 
 ## Roadmap
 
