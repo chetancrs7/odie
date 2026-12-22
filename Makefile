@@ -1,10 +1,14 @@
 # Odie developer commands. Run from the repo root (on Windows, from Git Bash).
 SHELL := bash
 
+# Seeds the SSM parameter on the first apply; override with `make tf-apply ODDS_API_KEY=...`.
+ODDS_API_KEY ?= PLACEHOLDER_SET_ME
+
 .PHONY: dev-up dev-down dev-logs \
 	backend-install backend-dev backend-test backend-lint \
 	db-migrate db-reset db-seed db-seed-fast db-seed-reset db-upgrade-rev db-bootstrap \
 	frontend-install frontend-dev frontend-lint frontend-build \
+	tf-init tf-plan tf-apply tf-destroy tf-fmt tf-validate tf-verify \
 	ci clean
 
 # --- Local stack ---
@@ -69,6 +73,30 @@ frontend-lint:
 
 frontend-build:
 	cd frontend && npm run build
+
+# --- Terraform (LocalStack) ---
+tf-init:
+	cd infra/terraform && terraform init
+
+tf-plan:
+	cd infra/terraform && terraform plan -var="odds_api_key=$(ODDS_API_KEY)" -out=tfplan
+
+# Applies the saved plan from tf-plan; without one, or if it is stale, plans and applies afresh.
+tf-apply:
+	@if ! curl -sf http://localhost:4566/_localstack/health > /dev/null; then echo "LocalStack is not running — run 'make dev-up' first"; exit 1; fi
+	cd infra/terraform && (terraform apply -auto-approve tfplan 2>/dev/null || terraform apply -auto-approve -var="odds_api_key=$(ODDS_API_KEY)") && rm -f tfplan
+
+tf-destroy:
+	cd infra/terraform && terraform destroy -auto-approve -var="odds_api_key=$(ODDS_API_KEY)"
+
+tf-fmt:
+	cd infra/terraform && terraform fmt -recursive
+
+tf-validate:
+	cd infra/terraform && terraform validate
+
+tf-verify:
+	cd backend && uv run python -m scripts.verify_aws_resources
 
 # --- Aggregates ---
 ci: backend-lint backend-test frontend-lint frontend-build
