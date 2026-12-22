@@ -22,6 +22,21 @@ jobs:
         working-directory: backend
     env:
       UV_PYTHON: "3.11"
+      DATABASE_URL: postgresql+psycopg://odie:odie_dev_pw@localhost:5432/odie_test
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: odie
+          POSTGRES_PASSWORD: odie_dev_pw
+          POSTGRES_DB: odie_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U odie -d odie_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -33,9 +48,14 @@ jobs:
           cache-dependency-glob: backend/uv.lock
       # --locked fails the build if uv.lock is out of date with pyproject.toml.
       - run: uv sync --locked
+      - name: Run migrations
+        run: uv run alembic upgrade head
       - run: uv run ruff check .
       - run: uv run mypy app
       - run: uv run pytest
+        env:
+          # Fail instead of skipping if the database is unreachable.
+          RUN_DB_TESTS: "1"
 
   frontend:
     runs-on: ubuntu-latest
