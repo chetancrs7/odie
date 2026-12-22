@@ -3,6 +3,7 @@ SHELL := bash
 
 .PHONY: dev-up dev-down dev-logs \
 	backend-install backend-dev backend-test backend-lint \
+	db-migrate db-reset db-seed db-seed-fast db-seed-reset db-upgrade-rev db-bootstrap \
 	frontend-install frontend-dev frontend-lint frontend-build \
 	ci clean
 
@@ -28,6 +29,33 @@ backend-test:
 
 backend-lint:
 	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy app
+
+# --- Database ---
+db-migrate:
+	cd backend && uv run alembic upgrade head
+
+# Deletes all data, then recreates the empty tables.
+db-reset:
+	cd backend && uv run python -m scripts.reset_db
+
+# Uses the real embedding model; the first run downloads about 90 MB.
+db-seed:
+	cd backend && uv run python -m scripts.seed
+
+db-seed-fast:
+	cd backend && uv run python -m scripts.seed --fast
+
+# Deletes all data, then seeds again.
+db-seed-reset:
+	cd backend && uv run python -m scripts.seed --reset --fast
+
+# Usage: make db-upgrade-rev rev=0001
+db-upgrade-rev:
+	cd backend && uv run alembic upgrade $(rev)
+
+db-bootstrap:
+	$(MAKE) db-migrate
+	$(MAKE) db-seed-fast
 
 # --- Frontend ---
 frontend-install:
