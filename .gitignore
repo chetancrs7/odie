@@ -23,8 +23,19 @@ dist/
 *.log
 
 # --- Terraform ---
-.terraform/
-*.tfstate*
+# .terraform.lock.hcl is committed on purpose: it pins provider versions and hashes.
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
 
 # --- Jupyter ---
 .ipynb_checkpoints/
