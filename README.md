@@ -45,11 +45,37 @@ Other commands:
 | `make db-seed` | Adds sample data with real embeddings; the first run downloads about 90 MB |
 | `make db-seed-reset` | **Deletes all data**, then runs the fast seed |
 | `make db-reset` | **Deletes all data** and recreates empty tables |
+| `make tf-plan` / `make tf-apply` | Plans or creates the AWS resources in LocalStack |
+| `make tf-verify` | Checks the AWS resources with `boto3` |
+| `make tf-destroy` | Removes the AWS resources from LocalStack |
 | `make dev-logs` | Follows the container logs |
 | `make dev-down` | Stops the stack and keeps its data |
 | `make clean` | Stops the stack, **deletes its data volumes** and clears tool caches |
 
 If `make dev-up` reports `port is already allocated`, another program is using one of the ports below. Stop it and run the command again.
+
+## AWS simulation (LocalStack + Terraform)
+
+Odie's AWS pieces run on LocalStack, so the project uses real Terraform, IAM policies and `boto3` code without an AWS account or any cost. Terraform in `infra/terraform/` creates an S3 bucket for model artifacts, a DynamoDB table for odds ticks, an IAM role for the ingestion Lambda, an SSM parameter for the odds API key, a CloudWatch log group and an EventBridge schedule. The Lambda itself arrives in `feat/ingestion`.
+
+You need [Terraform](https://developer.hashicorp.com/terraform/install) 1.9 or later (`winget install Hashicorp.Terraform` on Windows).
+
+1. `make dev-up` starts Postgres, LocalStack and Keycloak.
+2. `make tf-init && make tf-plan && make tf-apply` creates the resources.
+3. `make tf-verify` checks each resource with `boto3` and prints 8 PASS lines.
+4. `make tf-destroy` removes them.
+
+The odds API key in LocalStack SSM is the placeholder `PLACEHOLDER_SET_ME`. Terraform never overwrites a later value, so you can set the real key at any time:
+
+```bash
+aws --endpoint-url=http://localhost:4566 ssm put-parameter --name /odie/local/odds_api_key --value "your-real-key" --type SecureString --overwrite
+```
+
+Without the AWS CLI, run the same command inside the container as `docker exec odie-localstack-1 awslocal ssm put-parameter ...`.
+
+LocalStack loses its resources when the container restarts, while the Terraform state in `infra/terraform/` remembers them. Run `make tf-apply` again and Terraform recreates whatever is missing.
+
+The `terraform` CI job runs the whole cycle on every push and pull request: fmt, init, validate, apply against a LocalStack service container, the verification script, then destroy.
 
 ## Services
 
@@ -109,7 +135,7 @@ uv lock
 
 ## Current state
 
-The repo skeleton, local Docker stack, CI, a FastAPI app with health endpoints, the full database schema with sample data, and a placeholder home page. There are no agents, data endpoints, Terraform resources or login yet.
+The repo skeleton, local Docker stack, CI, a FastAPI app with health endpoints, the full database schema with sample data, the AWS resources in LocalStack via Terraform, and a placeholder home page. There are no agents, data endpoints, Lambda functions or login yet.
 
 ## Roadmap
 
