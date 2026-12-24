@@ -61,7 +61,7 @@ class MovementVerdict(BaseModel):
     reasoning: Text600 = Field(description="At most 600 characters.")
     citations: list[str] = Field(
         default_factory=list,
-        description="Strings referencing news_items indices, e.g. 'news:1'.",
+        description="Strings referencing items in the context, e.g. 'news:1' or 'precedent:0'.",
     )
 
 

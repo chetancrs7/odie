@@ -1,18 +1,17 @@
-"""Estimate the probabilities with the quant model. No LLM."""
+"""Estimate the probabilities with the quant model. No LLM.
+
+The model runs in this process; only the team form comes from the MCP server.
+"""
 
 import asyncio
 from functools import lru_cache
 from typing import Any, cast
 
-from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
-
 from app.agents.nodes._base import NodeResult, describe_error, node
 from app.agents.odds import implied_probability, raw_implied
 from app.agents.schemas import QuantInputRef
 from app.agents.state import MatchInfo, OdyxState, market_group_of, selection_direction
-from app.db.models import TeamForm
-from app.db.session import SessionLocal
+from app.mcp_server.client import get_mcp_client
 from app.services.quant_features import LEAGUE_CODES
 from app.services.quant_model import QuantInput, QuantModel
 
@@ -27,19 +26,16 @@ def _get_model() -> QuantModel:
     return QuantModel.load_default()
 
 
-def _fetch_form(teams: list[str]) -> dict[str, dict[str, Any]]:
-    """Return the team_form rows of the given teams, in the shape that QuantInput expects."""
-    with SessionLocal() as session:
-        rows = session.scalars(select(TeamForm).where(TeamForm.team_name.in_(teams))).all()
-        return {
-            row.team_name: QuantInputRef(
-                form_5=float(row.last_5_points_avg),
-                goals_for_5=float(row.goals_for_5_avg),
-                goals_against_5=float(row.goals_against_5_avg),
-                rest_days=row.rest_days,
-            ).model_dump()
-            for row in rows
-        }
+async def _load_form(match: MatchInfo) -> dict[str, dict[str, Any]]:
+    """Return the form of both teams, without teams that have none."""
+    client = await get_mcp_client()
+    league_code = LEAGUE_CODES.get(match["league"], 0)
+    form = {}
+    for team in (match["home_team"], match["away_team"]):
+        response = await client.get_team_form(team, league_code)
+        if response["found"]:
+            form[team] = QuantInputRef.model_validate(response).model_dump()
+    return form
 
 
 def _predict(
@@ -86,10 +82,9 @@ async def run(state: OdyxState) -> NodeResult:
 
     errors = []
     form: dict[str, dict[str, Any]] = {}
-    teams = [match["home_team"], match["away_team"]]
     try:
-        form = await asyncio.to_thread(_fetch_form, teams)
-    except SQLAlchemyError as error:
+        form = await _load_form(match)
+    except Exception as error:
         errors.append(f"team form not loaded, {describe_error(error)}")
 
     prediction = await asyncio.to_thread(_predict, match, form, odds_implied)

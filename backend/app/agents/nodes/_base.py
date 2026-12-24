@@ -4,14 +4,14 @@ import functools
 import json
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from app.agents.odds import Movement, measure_movement
 from app.agents.schemas import NodeTrace
-from app.agents.state import NewsItemRef, OdyxState
+from app.agents.state import OdyxState
 
 logger = logging.getLogger(__name__)
 
@@ -106,12 +106,14 @@ def state_movement(state: OdyxState) -> Movement | None:
     return measure_movement(state.get("odds_history", []))
 
 
-def cited_indices(citations: list[str], news_items: list[NewsItemRef]) -> list[int]:
-    """Return the news indices behind `news:N` citations, without unknown or repeated ones."""
+def cited_indices(citations: list[str], items: Sequence[Any], kind: str = "news") -> list[int]:
+    """Return the indices behind `kind:N` citations, without unknown or repeated ones."""
     indices: list[int] = []
     for citation in citations:
-        number = citation.strip().strip("[]").removeprefix("news:")
-        if number.isdecimal() and int(number) < len(news_items) and int(number) not in indices:
+        prefix, _, number = citation.strip().strip("[]").partition(":")
+        if prefix != kind or not number.isdecimal():
+            continue
+        if int(number) < len(items) and int(number) not in indices:
             indices.append(int(number))
     return indices
 
