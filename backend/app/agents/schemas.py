@@ -61,7 +61,7 @@ class MovementVerdict(BaseModel):
     reasoning: Text600 = Field(description="At most 600 characters.")
     citations: list[str] = Field(
         default_factory=list,
-        description="Strings referencing items in the context, e.g. 'news:1' or 'precedent:0'.",
+        description="Items in the context, e.g. 'news:1', 'related_news:0' or 'precedent:0'.",
     )
 
 
@@ -93,7 +93,7 @@ class FinalReport(BaseModel):
     bear_case: list[str] = Field(default_factory=list)
     risk_notes: list[str] = Field(default_factory=list)
     citations: list[dict[str, Any]] = Field(
-        default_factory=list, description="[{index, source, title, url, published_at}]"
+        default_factory=list, description="The cited items, see rag/citations.py."
     )
 
 
