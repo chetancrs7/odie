@@ -10,6 +10,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 REPO_ROOT = BACKEND_DIR.parent
 
+DEFAULT_GUEST_TOKEN_SECRET = "odie-dev-guest-secret-change-me"
+DEFAULT_INTERNAL_API_TOKEN = "odie-dev-internal-token"
+
 
 class Settings(BaseSettings):
     """Application settings.
@@ -28,7 +31,13 @@ class Settings(BaseSettings):
     # Application
     app_env: Literal["local", "staging", "production"] = "local"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    # Allowed browser origins, separated by commas. FRONTEND_ORIGIN is the older name for a
+    # single one and is still added to the list.
+    frontend_origins: str = "http://localhost:5173,https://odie.vercel.app"
     frontend_origin: str = "http://localhost:5173"
+    # Vercel gives every preview deployment its own address.
+    cors_allow_origin_regex: str = r"https://[a-z0-9-]+\.vercel\.app"
+    sse_heartbeat_seconds: int = 15
 
     # Postgres (pgvector)
     database_url: SecretStr = SecretStr("postgresql+psycopg://odie:odie_dev_pw@localhost:5432/odie")
@@ -107,6 +116,27 @@ class Settings(BaseSettings):
     oidc_issuer: str = "http://localhost:8080/realms/odie"
     oidc_audience: str = "odie-web"
     oidc_client_id: str = "odie-web"
+    auth_leeway_seconds: int = 30
+    auth_jwks_cache_ttl_seconds: int = 3600
+    # Signs guest tokens. The API does not start in production with this default.
+    guest_token_secret: SecretStr = SecretStr(DEFAULT_GUEST_TOKEN_SECRET)
+    guest_token_ttl_seconds: int = 7200
+    # Expected in X-Internal-Token by /internal routes. Not allowed in production either.
+    internal_api_token: SecretStr = SecretStr(DEFAULT_INTERNAL_API_TOKEN)
+    # Requests without a token act as this user, only with APP_ENV=local.
+    dev_auth_bypass_user: str | None = None
+
+    # Rate limits. The guest limits apply per token and per IP address.
+    rate_limit_guest_quick_per_hour: int = 3
+    rate_limit_guest_deep_per_hour: int = 1
+    rate_limit_user_quick_per_hour: int = 30
+    rate_limit_user_deep_per_hour: int = 20
+    rate_limit_guest_token_per_hour: int = 10
+
+    # Guardrails
+    guardrails_enabled: bool = True
+    # Reserved: there is no LLM classifier yet.
+    guardrails_llm_classifier_enabled: bool = False
 
     # Observability (Langfuse)
     langfuse_database_url: SecretStr = SecretStr(
