@@ -162,7 +162,7 @@ The tests need no key. The `claim_analyst` and `portfolio_risk` steps are placeh
 
 ## MCP tool server
 
-The graph reads matches, odds, news, team form and past movements through a [Model Context Protocol](https://modelcontextprotocol.io) server with 6 tools. `run_graph.py` starts and stops the server by itself. To try the tools directly, with Postgres running and seeded:
+The graph reads matches, odds, news, team form and past movements through a [Model Context Protocol](https://modelcontextprotocol.io) server with 7 tools. `run_graph.py` starts and stops the server by itself. To try the tools directly, with Postgres running and seeded:
 
 ```bash
 make mcp-inspect-list
@@ -177,9 +177,41 @@ cd backend
 npx @modelcontextprotocol/inspector uv run python -m scripts.mcp_entrypoint
 ```
 
-`EMBEDDING_FAST` must match how the precedents were seeded: `true` (the default) for `make db-seed-fast` and `make db-bootstrap`, `false` for `make db-seed`. Fast embeddings only match identical text, so use `make db-seed` if you want the analysis to use precedents.
-
 [The architecture notes](docs/architecture.md#mcp-tool-server) describe the tools, the client and the error handling.
+
+## RAG pipeline
+
+Before the LLM explains a movement, Odie searches for similar past movements and for news about other matches in the league. It builds a query from the odds and the news, searches with pgvector, drops weak matches and reranks the rest with a cross-encoder. The LLM cites what it uses, and citations of items that do not exist are removed.
+
+The search needs real embeddings. The fast ones from `make db-bootstrap` only match identical text and find almost nothing. To switch, set `EMBEDDING_FAST=false` in `backend/.env` and seed again, which **deletes all data** in the local database:
+
+```bash
+cd backend
+uv run python -m scripts.seed --reset
+```
+
+If the setting and the data do not match, the MCP server prints an "embedding mode mismatch" warning.
+
+The first run downloads two models (about 90 MB and 80 MB) to `~/.cache/huggingface`. Set `RAG_RERANK_ENABLED=false` to skip the second one, which makes local runs faster.
+
+[The architecture notes](docs/architecture.md#rag-pipeline-pgvector) describe the queries, the ranking and the citations.
+
+## Evaluation
+
+The evals measure whether the search finds the right items (hit@k and precision) and whether the line analyst's reasoning stays true to its context (faithfulness, graded by an LLM). With real embeddings in the database:
+
+```bash
+make eval-rag       # retrieval only, no LLM
+make eval-rag-llm   # also grades the answers; needs GROQ_API_KEY
+```
+
+The dataset is `backend/evals/rag_dataset.json`. Rebuild it with `make build-rag-dataset` after changing the seed data.
+
+Retrieval on the seed data: 70% of the related news is correct (random picks: 15%), but only 12% of the precedents (random picks: 17%). [The architecture notes](docs/architecture.md#evaluation-deepeval) explain why.
+
+Answer quality: <!-- REPLACE WITH RESULTS -->
+
+CI checks the citations with a fake LLM. `RUN_RAG_EVAL=1 make backend-test` also grades 3 real answers.
 
 ## Services
 
@@ -239,7 +271,7 @@ uv lock
 
 ## Current state
 
-The repo skeleton, local Docker stack, CI, a FastAPI app with health endpoints, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, and a placeholder home page. There are no data endpoints or login yet.
+The repo skeleton, local Docker stack, CI, a FastAPI app with health endpoints, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, and a placeholder home page. There are no data endpoints or login yet.
 
 ## Roadmap
 

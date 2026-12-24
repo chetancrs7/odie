@@ -42,7 +42,7 @@ The graph takes a match and a selection (for example `1x2_home`) and explains wh
 | `load_user_context` | `user_id` | `user_profile`; `None` for guests, defaults for unknown users | No |
 | `data_hunter` | `match_id`, `selection` | `match_info`, `odds_history`, `market_context_ticks`, `news_items` | No |
 | `quant` | Match, current odds, `team_form` | `quant_baseline` | No (XGBoost) |
-| `line_analyst` | Odds, news, quant baseline | `movement_analysis` | Deep |
+| `line_analyst` | Odds, news, quant baseline | `movement_analysis`, `citation_objects`, `precedents`, `related_news` | Deep |
 | `claim_analyst` | `user_claim` | `claim_analysis`; a stub for now | No |
 | `portfolio_risk` | `bet_context` | `portfolio_assessment`; a stub for now | No |
 | `risk_manager` | Quant baseline, movement analysis, best current price | `risk_assessment` | Decision in code, explanation by the deep LLM |
@@ -111,7 +111,8 @@ It is never the chance that the bet wins.
 | `match_id`, `selection`, `depth_mode`, `user_id`, `user_claim`, `bet_context` | Caller | The request |
 | `user_profile` | `load_user_context` | Betting preferences |
 | `match_info`, `odds_history`, `market_context_ticks`, `news_items` | `data_hunter` | Results of the MCP tools; ticks are oldest first, news newest first |
-| `precedents` | `line_analyst` | Similar past movements, often none; see [Precedent search](#precedent-search) |
+| `precedents`, `related_news` | `line_analyst` | Similar past movements, and news about other matches; see [RAG pipeline](#rag-pipeline-pgvector) |
+| `citation_objects` | `line_analyst` | The items that `movement_analysis` cites |
 | `quant_baseline` | `quant` | 1X2 probabilities, `selection_prob`, `favorite`, `is_fallback`, `model_version` |
 | `movement_analysis`, `claim_analysis`, `portfolio_assessment`, `risk_assessment`, `final_report` | The node of that step | Dumps of the models in `schemas.py` |
 | `trace` | Every node | Node, start time, duration, summary and status |
@@ -127,14 +128,14 @@ A node never raises. It adds a message to `errors`, marks its trace entry as `er
 | --- | --- |
 | Match not found, or MCP server or database unreachable | `NO_SIGNAL`, "Upstream error." |
 | `quant` cannot load the team form | Neutral form for both teams |
-| `line_analyst` cannot search precedents | The analysis runs without them |
+| `line_analyst` cannot search precedents or news | The analysis runs without them |
+| `line_analyst` cites something that does not exist | The citation is dropped |
 | `line_analyst` gets no answer | Movement type `none`, which leads to `NO_SIGNAL` |
 | `risk_manager` gets no answer | The computed recommendation without an explanation |
 | `synthesizer` gets no answer | The computed verdict without a narrative |
 
 ### Where later branches plug in
 
-- `line_analyst._search_precedents` gets better queries and reranking in `feat/rag`.
 - `claim_analyst` and `portfolio_risk` get their logic in phase 5.
 
 ### How to run
@@ -165,6 +166,7 @@ The graph reads its data through a [Model Context Protocol](https://modelcontext
 | `get_team_news` | News about a match | `news_items` | `data_hunter` | List, newest first |
 | `get_team_form` | Averages over a team's last 5 matches | `team_form` | `quant` | Object with `found` |
 | `search_precedents` | Similar past movements | `precedents` (pgvector) | `line_analyst` | List, most similar first |
+| `search_news` | Similar news from any match | `news_items` (pgvector) | `line_analyst` | List, most similar first |
 
 The tools in `backend/app/mcp_server/server.py` are plain functions, so tests call them directly. Each call opens its own database session and returns only JSON types.
 
@@ -185,23 +187,6 @@ The client uses the `mcp` SDK directly. `MultiServerMCPClient` from `langchain-m
 
 On stdio, stdout belongs to the protocol. Server code must print to stderr only.
 
-### Precedent search
-
-`line_analyst` searches for past movements in the same league that resemble the current one. It ignores results with a similarity below `PRECEDENT_MIN_SIMILARITY` (0.3), and the LLM can cite the rest as `precedent:N`.
-
-`EMBEDDING_FAST` must match how the precedents were seeded:
-
-| Seeded with | Setting | Effect |
-| --- | --- | --- |
-| `make db-seed-fast` or `make db-bootstrap` | `EMBEDDING_FAST=true` (default) | Hash embeddings only match identical text, so the line analyst almost never gets a precedent |
-| `make db-seed` | `EMBEDDING_FAST=false` | Real embeddings; related precedents score about 0.4 to 0.5 |
-
-If the best similarity is below 0.1, the server prints a warning, because the two may not match. With hash embeddings this is common and harmless.
-
-With real embeddings, the first search of a server process also loads the model, which took over 20 seconds in a test. Every run of `run_graph.py` starts a new process and pays this again.
-
-The search is a plain pgvector query for now. `feat/rag` will improve the query, add reranking and evaluate the results with Ragas.
-
 ### Errors
 
 A failed call raises an error in the node, which records it in `errors` and is not retried. Without a match or odds, the graph ends in `no_signal`. Without team form or precedents, it goes on. The [error table](#errors) above lists all cases.
@@ -213,7 +198,7 @@ A failed call raises an error in the node, which records it in `errors` and is n
 With Postgres running and seeded:
 
 ```bash
-make mcp-inspect-list   # the 6 tools
+make mcp-inspect-list   # the 7 tools
 make mcp-inspect-call tool=get_match_info args='{"match_id":"<id>"}'
 make run-graph-mcp      # full analysis; same as run-graph-deep
 make mcp-run            # only the server, for another MCP client
@@ -222,6 +207,79 @@ make mcp-run            # only the server, for another MCP client
 `RUN_MCP_TESTS=1 make backend-test` also runs the test that starts the real server.
 
 ## RAG pipeline (pgvector)
+
+Before the line analyst asks the LLM, it looks for similar past movements ("precedents") and for news about other matches in the league. Vector search finds texts with a similar meaning, a keyword search adds texts with a certain word, and a cross-encoder then picks the best. It reads the query and a text together, which is more precise than comparing two vectors but too slow for the whole table.
+
+```text
+state -> build_precedent_query -> search_precedents (vector + keyword) -> similarity >= 0.35 -> rerank -> top 5
+state -> build_news_query -> search_news (other matches) -> drop known news -> similarity >= 0.35 -> rerank -> top 5
+```
+
+The code is in `backend/app/agents/rag/`. The `RAG_*` settings change the limits.
+
+### Queries
+
+`build_precedent_query` describes the match and its movement:
+
+```text
+Arsenal vs Chelsea, league EPL, selection 1x2_home, odds down from 1.900 to 1.850 (-2.6%), range 1.85-1.90, n_ticks 2, quant favorite home (p=0.52), news hints: Chelsea striker ruled out, sibling markets: 1x2_draw@3.600, 1x2_away@4.200
+```
+
+Parts without data are left out. The prices are those of the bookmaker where the odds moved most, because prices of different bookmakers cannot be compared.
+
+`build_news_query` is a short list of keywords:
+
+```text
+Arsenal Chelsea 1x2_home injury lineup team news
+```
+
+The keyword for the precedent search is `sharp` if the odds fell by more than 3%, else `injury` if a headline about the match contains that word, else there is none.
+
+### Keyword search
+
+With a keyword, up to half of the search results are the closest precedents that contain it, and vector search fills the rest. They keep their real similarity, so the similarity limit removes them if they do not fit.
+
+This is a simple `ILIKE` search and no replacement for BM25: it knows one keyword, does not weigh how rare a word is, and does not use an index.
+
+### Reranking
+
+The model is `cross-encoder/ms-marco-MiniLM-L-6-v2`: about 80 MB, English only, and roughly 0.3 seconds for 20 texts on a laptop CPU. It is downloaded to `~/.cache/huggingface` on first use. Loading it takes several seconds in every new process. Precedents are ranked by their summary and news by their title, which is short and carries the news.
+
+If the model cannot be loaded, the results keep their order and a warning goes to stderr. `RAG_RERANK_ENABLED=false` turns it off.
+
+Reranking happens in the graph's process and not in the MCP server. The server stays a plain data source that returns the same results to every client, and each client decides how to rank them.
+
+### Citations
+
+The LLM cites items as `kind:index`. `citations.py` looks them up:
+
+| Citation | Section in the prompt | Fields besides `kind` and `index` |
+| --- | --- | --- |
+| `news:N` | Match News | `source`, `title`, `url`, `published_at` |
+| `related_news:N` | Related News | `source`, `title`, `url`, `published_at` |
+| `precedent:N` | Precedents | `summary`, `movement_type`, `league`, `similarity` |
+
+Citations with another format, an unknown kind or an index that does not exist are dropped and recorded in `errors`. The rest go to `citation_objects` and from there to `final_report.citations`. The report refers to them as `[1]`, `[2]` and so on, by their position in that list and not by `index`.
+
+If `citation_objects` is empty, the synthesizer looks up the `news:N` citations itself, so states saved by older versions still work.
+
+### Embedding mode
+
+`EMBEDDING_FAST` must match how the database was seeded:
+
+| Seeded with | Setting | Effect |
+| --- | --- | --- |
+| `make db-seed-fast`, `make db-bootstrap` or `make db-seed-reset` | `EMBEDDING_FAST=true` (default) | Hash embeddings only match identical text, so the searches find almost nothing above the limit |
+| `make db-seed` | `EMBEDDING_FAST=false` | Real embeddings; the best precedents score about 0.5 |
+
+On its first precedent search, each server process embeds one stored summary again and compares the two vectors. If they differ (similarity below 0.99), it prints a warning to stderr. The search still runs, but its results are meaningless until the setting is right or the database is seeded again.
+
+### Limitations
+
+- **Precedents follow the wording more than the movement.** On the seed data the search returns nearly only "Sharp move: home odds dropped ..." precedents, even when the odds rose. The prompt therefore calls them weak evidence. See the [results](#results-on-the-seed-data).
+- With real embeddings, both processes load a model, which adds much of a minute to a run on a slow machine.
+- Both models are made for English.
+
 
 ## AWS simulation (LocalStack + Terraform)
 
@@ -432,3 +490,53 @@ Training writes one row per team to `team_form`, with its form after its latest 
 ## Observability (Langfuse)
 
 ## Evaluation (DeepEval)
+
+### Dataset
+
+`backend/evals/rag_dataset.json` holds 8 matches with the results that a good search would return. `make build-rag-dataset` creates it with rules that never use the search:
+
+- **Precedents:** all precedents of the type that fits the movement. The type is `news` if there was news about the match within 24 hours before kickoff, else `sharp` if the odds fell and `public` if they rose.
+- **News:** all news about other matches in the league that names one of the two teams.
+
+These labels are rough: falling odds are not always sharp money. The dataset contains database IDs. The seed creates the same IDs in every fresh or reset database, so the file only has to be built again when the data changes.
+
+### Two modes
+
+| | `make eval-rag` | `make eval-rag-llm` |
+| --- | --- | --- |
+| Runs | Data loading and retrieval, as in the graph | The same, then the line analyst |
+| LLM calls | None | About 8 per match |
+| Measures | hit@k and precision | Also faithfulness and answer relevancy |
+| Fails if | No match has a correct precedent, or a search fails | Also if the mean faithfulness is below `RAG_FAITHFULNESS_THRESHOLD` (0.7) |
+
+- **hit@k:** the share of matches with at least one correct result.
+- **precision:** the share of correct results. The table shows next to it what random picks would reach, because one hit is easy to get by chance.
+- **Faithfulness:** whether the reasoning contradicts the context. The context is everything the reasoning can be based on: retrieved items, the match's own news, the odds and the model's probabilities.
+- **Answer relevancy:** whether the reasoning is about the question.
+
+With fast embeddings the search finds nothing, so `make eval-rag` fails and says why.
+
+### Results on the seed data
+
+With real embeddings and reranking:
+
+| | hit@5 | Precision | Random picks |
+| --- | --- | --- | --- |
+| Related news | 1.00 | 0.70 | 0.15 |
+| Precedents | 0.12 | 0.12 | 0.17 |
+
+Without reranking, the precision is 0.55 for news and stays the same for precedents.
+
+The news search works. The precedent search is no better than chance at finding the right type: the query shares most words with one template of the seed data, which describes falling home odds. More varied precedents, or a filter by direction, should help.
+
+### The judge
+
+`GroqJudge` in `rag/eval_judge.py` passes DeepEval's prompts to the model in `GROQ_MODEL_JUDGE`, with temperature 0. Small models can give unreliable faithfulness scores. If the scores vary a lot between runs, use a larger model there. DeepEval's telemetry is turned off.
+
+### In CI
+
+CI runs the pipeline on the dataset with a mock MCP client and a fake LLM, and checks that every citation points to a retrieved item. Real grading only runs with `RUN_RAG_EVAL=1` and a Groq key:
+
+```bash
+RUN_RAG_EVAL=1 make backend-test
+```
