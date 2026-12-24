@@ -65,6 +65,24 @@ class Settings(BaseSettings):
     quant_model_s3_key: str = "models/quant_v1.json"
     quant_model_metadata_s3_key: str = "models/quant_v1.meta.json"
 
+    # LLMs. These are reasoning models: their reasoning counts toward the token limits.
+    groq_model_deep: str = "openai/gpt-oss-120b"
+    groq_model_quick: str = "openai/gpt-oss-20b"
+    groq_model_judge: str = "openai/gpt-oss-20b"
+    groq_reasoning_effort: Literal["low", "medium", "high"] = "low"
+    groq_temperature_deep: float = 0.1
+    groq_temperature_quick: float = 0.2
+    groq_max_tokens_deep: int = 2048
+    groq_max_tokens_quick: int = 1024
+    groq_timeout_seconds: int = 25
+    groq_timeout_seconds_quick: int = 15
+
+    # Agent graph. A movement of 0.02 is 2%.
+    movement_no_signal_threshold: float = 0.02
+    movement_min_ticks: int = 2
+    langgraph_recursion_limit: int = 25
+    line_analyst_max_ticks_in_prompt: int = 20
+
     # Auth (Keycloak OIDC)
     oidc_issuer: str = "http://localhost:8080/realms/odie"
     oidc_audience: str = "odie-web"
