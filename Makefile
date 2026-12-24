@@ -10,6 +10,7 @@ ODDS_API_KEY ?= PLACEHOLDER_SET_ME
 	frontend-install frontend-dev frontend-lint frontend-build \
 	tf-init tf-plan tf-apply tf-destroy tf-fmt tf-validate tf-verify \
 	lambda-invoke ingest-local sync-ticks ingest-all \
+	download-data train-quant upload-model eval-quant quant-bootstrap \
 	ci clean
 
 # --- Local stack ---
@@ -116,6 +117,26 @@ ingest-all:
 	$(MAKE) tf-apply
 	$(MAKE) lambda-invoke
 	$(MAKE) sync-ticks
+
+# --- Quant model ---
+# Keeps files that are already there; add --force to the command to refresh them.
+download-data:
+	cd backend && uv run python -m scripts.download_football_data
+
+# Needs `make dev-up`, `make tf-apply` and `make db-migrate` for the S3 and Postgres steps.
+train-quant:
+	cd backend && uv run python -m scripts.train_quant --upload
+
+# The same as train-quant for now: training always uploads.
+upload-model:
+	cd backend && uv run python -m scripts.train_quant --upload
+
+eval-quant:
+	cd backend && uv run python -m scripts.eval_quant
+
+quant-bootstrap:
+	$(MAKE) download-data
+	$(MAKE) train-quant
 
 # --- Aggregates ---
 ci: backend-lint backend-test frontend-lint frontend-build
