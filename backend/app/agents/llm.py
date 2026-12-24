@@ -19,7 +19,9 @@ class LLMConfigError(Exception):
     """Raised when an LLM is needed but no API key is configured."""
 
 
-def _create(model: str, temperature: float, max_tokens: int, timeout: int) -> BaseChatModel:
+def _create(
+    model: str, temperature: float, max_tokens: int, timeout: int, max_retries: int = 2
+) -> BaseChatModel:
     settings = get_settings()
     api_key = settings.groq_api_key
     if api_key.get_secret_value() in ("", "replace_me"):
@@ -30,6 +32,7 @@ def _create(model: str, temperature: float, max_tokens: int, timeout: int) -> Ba
         temperature=temperature,
         max_tokens=max_tokens,
         timeout=timeout,
+        max_retries=max_retries,
         reasoning_effort=settings.groq_reasoning_effort,
     )
 
@@ -57,13 +60,15 @@ def get_quick_llm(override: BaseChatModel | None = None) -> BaseChatModel:
 
 
 def get_judge_llm(override: BaseChatModel | None = None) -> BaseChatModel:
-    """Return the model that will grade answers in the evals. Not used by the graph."""
+    """Return the model that grades answers in the evals. Not used by the graph."""
     settings = get_settings()
     return override or _create(
         settings.groq_model_judge,
         0,
-        settings.groq_max_tokens_quick,
-        settings.groq_timeout_seconds_quick,
+        settings.groq_max_tokens_deep,
+        settings.groq_timeout_seconds,
+        # An eval makes many calls in a row and soon meets the rate limit of the free tier.
+        max_retries=8,
     )
 
 
