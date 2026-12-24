@@ -2,7 +2,8 @@
 
 Usage: python -m scripts.verify_aws_resources [--endpoint URL] [--region REGION]
 
-Exits 0 when every check passes, 1 otherwise. Secret values are never printed.
+Exits 0 when no check fails, 1 otherwise. A model that is not uploaded
+yet counts as skipped. Secret values are never printed.
 """
 
 import argparse
@@ -34,12 +35,17 @@ class CheckFailed(Exception):
     """Raised by a check whose call succeeded but whose result is wrong."""
 
 
+class CheckSkipped(Exception):
+    """Raised by a check that does not apply yet."""
+
+
 @dataclass(frozen=True)
 class Names:
     project: str
     environment: str
     models_bucket: str
     odds_table: str
+    model_key: str
 
     @property
     def role(self) -> str:
@@ -70,6 +76,7 @@ def resolve_names() -> Names:
         environment=getattr(settings, "app_env", DEFAULT_ENVIRONMENT),
         models_bucket=getattr(settings, "models_bucket_name", DEFAULT_MODELS_BUCKET),
         odds_table=getattr(settings, "odds_table_name", DEFAULT_ODDS_TABLE),
+        model_key=settings.quant_model_s3_key,
     )
 
 
@@ -195,6 +202,16 @@ def check_event_target(client: Callable[[str], Any], names: Names) -> str:
     return f"{names.event_rule} -> {names.lambda_function}"
 
 
+def check_quant_model(client: Callable[[str], Any], names: Names) -> str:
+    try:
+        model = client("s3").head_object(Bucket=names.models_bucket, Key=names.model_key)
+    except ClientError as error:
+        if error.response["Error"]["Code"] in ("404", "NoSuchKey"):
+            raise CheckSkipped("model not uploaded yet") from error
+        raise
+    return f"{names.model_key}, {model['ContentLength'] / 1024:.0f} KB"
+
+
 CHECKS: list[tuple[str, Callable[[Callable[[str], Any], Names], str]]] = [
     ("S3 bucket exists", check_s3_bucket),
     ("S3 round-trip", check_s3_round_trip),
@@ -206,6 +223,7 @@ CHECKS: list[tuple[str, Callable[[Callable[[str], Any], Names], str]]] = [
     ("CloudWatch log group exists", check_log_group),
     ("Lambda function exists", check_lambda_function),
     ("EventBridge target is Lambda", check_event_target),
+    ("Quant model uploaded", check_quant_model),
 ]
 
 
@@ -230,20 +248,23 @@ def main() -> int:
     client = make_client_factory(args.endpoint, args.region)
     print(f"Verifying AWS resources at {args.endpoint} ({args.region})\n")
 
-    results: list[tuple[str, bool, str]] = []
+    results: list[tuple[str, str, str]] = []
     for label, check in CHECKS:
         try:
-            results.append((label, True, check(client, names)))
+            results.append((label, "PASS", check(client, names)))
+        except CheckSkipped as reason:
+            results.append((label, "SKIP", f"({reason})"))
         except (ClientError, BotoCoreError, CheckFailed) as error:
-            results.append((label, False, describe_error(error)))
+            results.append((label, "FAIL", describe_error(error)))
 
     width = max(len(label) for label, _, _ in results)
-    for label, passed, detail in results:
-        print(f"{'PASS' if passed else 'FAIL'}  {label:<{width}}  {detail}")
+    for label, status, detail in results:
+        print(f"{status}  {label:<{width}}  {detail}")
 
-    failed = sum(1 for _, passed, _ in results if not passed)
-    print(f"\n{len(results) - failed}/{len(results)} checks passed.")
-    return 1 if failed else 0
+    statuses = [status for _, status, _ in results]
+    skipped = f", {statuses.count('SKIP')} skipped" if "SKIP" in statuses else ""
+    print(f"\n{statuses.count('PASS')}/{len(statuses)} checks passed{skipped}.")
+    return 1 if "FAIL" in statuses else 0
 
 
 if __name__ == "__main__":
