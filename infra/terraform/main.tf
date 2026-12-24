@@ -23,7 +23,7 @@ provider "aws" {
     iam      = var.localstack_endpoint
     ssm      = var.localstack_endpoint
     events   = var.localstack_endpoint
-    lambda   = var.localstack_endpoint # used from feat/ingestion onwards
+    lambda   = var.localstack_endpoint
     logs     = var.localstack_endpoint
     sts      = var.localstack_endpoint
   }

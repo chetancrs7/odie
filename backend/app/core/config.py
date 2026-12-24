@@ -43,6 +43,21 @@ class Settings(BaseSettings):
     groq_api_key: SecretStr = SecretStr("replace_me")
     odds_api_key: SecretStr = SecretStr("replace_me")
 
+    # Odds ingestion. ingest_core.py reads the same names from the environment.
+    odds_ssm_param_name: str = "/odie/local/odds_api_key"
+    odds_table_name: str = "odie-odds-ticks"
+    odds_api_base_url: str = "https://api.the-odds-api.com/v4"
+    odds_sport_keys: str = (
+        "soccer_epl,soccer_spain_la_liga,soccer_italy_serie_a,"
+        "soccer_germany_bundesliga,soccer_france_ligue_one"
+    )
+    odds_regions: str = "eu"
+    # `btts` is only available per event, not from the endpoint that ingestion uses.
+    odds_markets: str = "h2h,totals"
+    odds_use_synthetic_fallback: bool = True
+    odds_synthetic_match_count: int = 3
+    odds_ttl_days: int = 30
+
     # Auth (Keycloak OIDC)
     oidc_issuer: str = "http://localhost:8080/realms/odie"
     oidc_audience: str = "odie-web"

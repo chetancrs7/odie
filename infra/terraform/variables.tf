@@ -59,9 +59,57 @@ variable "log_retention_days" {
 }
 
 variable "lambda_function_name" {
-  description = "Name of the ingestion Lambda. Names its log group now; the function itself is added in feat/ingestion."
+  description = "Name of the ingestion Lambda. Also names its log group."
   type        = string
   default     = "odie-fetch-odds"
+}
+
+variable "odds_api_base_url" {
+  description = "Base URL of The Odds API."
+  type        = string
+  default     = "https://api.the-odds-api.com/v4"
+}
+
+variable "odds_sport_keys" {
+  description = "Odds API sport keys to ingest. Each one costs credits on every live run."
+  type        = list(string)
+  default = [
+    "soccer_epl",
+    "soccer_spain_la_liga",
+    "soccer_italy_serie_a",
+    "soccer_germany_bundesliga",
+    "soccer_france_ligue_one",
+  ]
+}
+
+variable "odds_regions" {
+  description = "Comma-separated bookmaker regions."
+  type        = string
+  default     = "eu"
+}
+
+variable "odds_markets" {
+  description = "Comma-separated Odds API markets. The endpoint used does not offer btts."
+  type        = string
+  default     = "h2h,totals"
+}
+
+variable "odds_use_synthetic_fallback" {
+  description = "Generate synthetic ticks when live odds are unavailable. Turn off for real AWS."
+  type        = bool
+  default     = true
+}
+
+variable "odds_synthetic_match_count" {
+  description = "Number of synthetic matches per day."
+  type        = number
+  default     = 3
+}
+
+variable "odds_ttl_days" {
+  description = "Days until DynamoDB deletes a tick."
+  type        = number
+  default     = 30
 }
 
 variable "tags" {

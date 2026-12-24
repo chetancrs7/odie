@@ -57,6 +57,10 @@ class Names:
     def log_group(self) -> str:
         return f"/aws/lambda/{self.project}-fetch-odds"
 
+    @property
+    def lambda_function(self) -> str:
+        return f"{self.project}-fetch-odds"
+
 
 def resolve_names() -> Names:
     """Read names from settings where it defines them, else use the Terraform defaults."""
@@ -172,6 +176,25 @@ def check_log_group(client: Callable[[str], Any], names: Names) -> str:
     return f"{names.log_group}, {matches[0].get('retentionInDays')} days"
 
 
+def check_lambda_function(client: Callable[[str], Any], names: Names) -> str:
+    function = client("lambda").get_function(FunctionName=names.lambda_function)
+    config = function["Configuration"]
+    expect(config["Runtime"] == "python3.11", f"runtime is {config['Runtime']}")
+    expect(config["Handler"] == "handler.lambda_handler", f"handler is {config['Handler']}")
+    # Only the name is checked; environment values are never printed.
+    variables = config.get("Environment", {}).get("Variables", {})
+    expect("ODDS_TABLE_NAME" in variables, "ODDS_TABLE_NAME is not set")
+    return f"{names.lambda_function}, {config['Runtime']}"
+
+
+def check_event_target(client: Callable[[str], Any], names: Names) -> str:
+    targets = client("events").list_targets_by_rule(Rule=names.event_rule)["Targets"]
+    expect(len(targets) == 1, f"rule has {len(targets)} targets, expected 1")
+    suffix = f":function:{names.lambda_function}"
+    expect(targets[0]["Arn"].endswith(suffix), f"target is {targets[0]['Arn']}")
+    return f"{names.event_rule} -> {names.lambda_function}"
+
+
 CHECKS: list[tuple[str, Callable[[Callable[[str], Any], Names], str]]] = [
     ("S3 bucket exists", check_s3_bucket),
     ("S3 round-trip", check_s3_round_trip),
@@ -181,6 +204,8 @@ CHECKS: list[tuple[str, Callable[[Callable[[str], Any], Names], str]]] = [
     ("SSM parameter exists", check_ssm_parameter),
     ("EventBridge rule exists", check_event_rule),
     ("CloudWatch log group exists", check_log_group),
+    ("Lambda function exists", check_lambda_function),
+    ("EventBridge target is Lambda", check_event_target),
 ]
 
 
