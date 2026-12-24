@@ -1,6 +1,5 @@
 """Tests for the calculations and the nodes that use no LLM."""
 
-from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -23,8 +22,9 @@ from app.agents.odds import (
     raw_implied,
 )
 from app.agents.state import OdyxState, new_state
-from app.db.models import Match, NewsItem, OddsTick, UserProfile
+from app.db.models import UserProfile
 from app.services.quant_model import QuantModel
+from tests.agents.mock_mcp import MockMCPClient
 from tests.agents.samples import MATCH_ID, make_data, make_ticks
 from tests.test_quant_model import MODEL_PATH
 
@@ -147,18 +147,16 @@ async def test_unreachable_database_is_recorded(monkeypatch: pytest.MonkeyPatch)
     assert state["errors"] == ["earlier"]
 
 
-async def test_data_hunter_rejects_bad_input() -> None:
-    for match_id, selection in (("not-a-uuid", "1x2_home"), (MATCH_ID, "corners_over")):
-        result = await data_hunter.run(new_state(match_id, selection))
-        assert result["odds_history"] == []
-        assert result["trace"][0]["status"] == "error"
-        assert len(result["errors"]) == 1
+async def test_data_hunter_rejects_unknown_selection(mcp_client: MockMCPClient) -> None:
+    result = await data_hunter.run(new_state(MATCH_ID, "corners_over"))
+    assert result["odds_history"] == []
+    assert "unknown selection" in result["errors"][0]
+    assert mcp_client.calls == []
 
 
 @pytest.fixture
-def quant_model(monkeypatch: pytest.MonkeyPatch) -> None:
+def quant_model(monkeypatch: pytest.MonkeyPatch, mcp_client: MockMCPClient) -> None:
     monkeypatch.setattr(quant, "_get_model", lambda: QuantModel(str(MODEL_PATH)))
-    monkeypatch.setattr(quant, "_fetch_form", lambda teams: {})
 
 
 async def test_quant_uses_the_model_for_1x2(quant_model: None) -> None:
@@ -193,68 +191,16 @@ async def test_quant_does_not_invent_value_when_prices_are_missing(quant_model: 
     assert _compute_risk(baseline["selection_prob"], 5.0, "sharp", 0.9)[0] == "WAIT"
 
 
-async def test_quant_continues_without_team_form(
-    quant_model: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(quant, "_fetch_form", unreachable)
-    state = new_state(MATCH_ID, "1x2_home")
-    state.update(make_data([2.0, 1.9]))  # type: ignore[typeddict-item]
-    result = await quant.run(state)
-    assert not result["quant_baseline"]["is_fallback"]
-    assert "team form not loaded" in result["errors"][0]
-
-
 @pytest.mark.db
-async def test_database_queries(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Run the real queries on rows that are rolled back afterwards."""
-    now = datetime(2025, 3, 15, 10, tzinfo=UTC)
-    match = Match(
-        external_id="test:graph",
-        league="EPL",
-        home_team="Arsenal",
-        away_team="Chelsea",
-        kickoff_utc=now + timedelta(hours=5),
-    )
-    db_session.add(match)
-    db_session.flush()
-    for market, price, minutes in (
-        ("1x2_home", 1.9, 30),
-        ("1x2_home", 2.0, 0),
-        ("1x2_away", 4.2, 0),
-        ("ou25_over", 1.8, 0),
-    ):
-        timestamp = now + timedelta(minutes=minutes)
-        db_session.add(
-            OddsTick(
-                match_id=match.id, market=market, bookmaker="B", price=price, timestamp=timestamp
-            )
-        )
-    for age in range(12):
-        db_session.add(
-            NewsItem(
-                match_id=match.id,
-                source="s",
-                title=f"story {age}",
-                body="b",
-                published_at=now - timedelta(hours=age),
-            )
-        )
+def test_profile_query(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run the real query on a row that is rolled back afterwards."""
     db_session.add(UserProfile(user_id="graph-test", risk_appetite="aggressive"))
     db_session.commit()
 
     def session_on_test_connection() -> Session:
         return Session(bind=db_session.connection(), join_transaction_mode="create_savepoint")
 
-    monkeypatch.setattr(data_hunter, "SessionLocal", session_on_test_connection)
     monkeypatch.setattr(load_user_context, "SessionLocal", session_on_test_connection)
-
-    data = data_hunter._fetch_from_db(str(match.id), "1x2_home")
-    assert [tick["price"] for tick in data["odds_history"]] == ["2.000", "1.900"]
-    assert {tick["market"] for tick in data["market_context_ticks"]} == {"1x2_home", "1x2_away"}
-    assert [item["title"] for item in data["news_items"]] == [f"story {n}" for n in range(10)]
-    with pytest.raises(data_hunter.DataError, match="match not found"):
-        data_hunter._fetch_from_db(MATCH_ID, "1x2_home")
-
     assert load_user_context._fetch_profile("graph-test")["risk_appetite"] == "aggressive"
     unknown = load_user_context._fetch_profile("nobody")
     assert unknown["user_exists"] is False
