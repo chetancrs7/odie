@@ -11,6 +11,7 @@ ODDS_API_KEY ?= PLACEHOLDER_SET_ME
 	tf-init tf-plan tf-apply tf-destroy tf-fmt tf-validate tf-verify \
 	lambda-invoke ingest-local sync-ticks ingest-all \
 	download-data train-quant upload-model eval-quant quant-bootstrap \
+	run-graph run-graph-quick run-graph-deep run-graph-json \
 	ci clean
 
 # --- Local stack ---
@@ -137,6 +138,21 @@ eval-quant:
 quant-bootstrap:
 	$(MAKE) download-data
 	$(MAKE) train-quant
+
+# --- Agent graph ---
+# Needs a seeded database, and GROQ_API_KEY for everything but the list.
+run-graph:
+	cd backend && uv run python -m scripts.run_graph --list-matches
+
+# These analyze the first match of the list.
+run-graph-quick:
+	cd backend && uv run python -m scripts.run_graph --match-id $$(uv run python -m scripts.run_graph --list-matches | head -1 | awk '{print $$1}') --selection 1x2_home --depth quick
+
+run-graph-deep:
+	cd backend && uv run python -m scripts.run_graph --match-id $$(uv run python -m scripts.run_graph --list-matches | head -1 | awk '{print $$1}') --selection 1x2_home --depth deep
+
+run-graph-json:
+	cd backend && uv run python -m scripts.run_graph --match-id $$(uv run python -m scripts.run_graph --list-matches | head -1 | awk '{print $$1}') --selection 1x2_home --depth deep --json
 
 # --- Aggregates ---
 ci: backend-lint backend-test frontend-lint frontend-build
