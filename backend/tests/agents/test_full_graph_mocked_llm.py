@@ -76,9 +76,9 @@ async def test_deep_path(fake: FakeStructuredLLM) -> None:
 async def test_prompts_contain_the_data(fake: FakeStructuredLLM) -> None:
     await run_graph(new_state(MATCH_ID, "1x2_home"))
     analyst, risk, writer = fake.prompts
-    for text in ("Arsenal vs Chelsea", "| Pinnacle | 1.950 |", "news:0 | BBC Sport", "0.55"):
+    for text in ("Arsenal vs Chelsea", "| Pinnacle | 1.950 |", "news:0 — BBC Sport", "0.55"):
         assert text in analyst
-    assert "precedent:0 | Sharp move" in analyst
+    assert "precedent:0 — Sharp move" in analyst
     assert '"recommended_decision": "VALUE"' in risk
     assert '"recommendation": "VALUE"' in writer
     assert not any("{context}" in prompt for prompt in fake.prompts)

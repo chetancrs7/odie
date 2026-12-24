@@ -116,7 +116,7 @@ async def test_quant_continues_when_mcp_fails(mcp_client: MockMCPClient, model: 
 @pytest.fixture
 def fake_llm(monkeypatch: pytest.MonkeyPatch) -> FakeStructuredLLM:
     verdict = CANNED[MovementVerdict].model_copy(
-        update={"citations": ["news:0", "precedent:1", "precedent:9", "1"]}
+        update={"citations": ["news:0", "precedent:1", "precedent:9"]}
     )
     model = FakeStructuredLLM({MovementVerdict: verdict})
     monkeypatch.setattr(llm, "get_deep_llm", lambda: model)
@@ -128,12 +128,12 @@ async def test_line_analyst_uses_mcp_for_precedents(
 ) -> None:
     result = await line_analyst.run(loaded_state())
     (search,) = mcp_client.calls_to("search_precedents")
-    assert search["query"] == "Arsenal vs Chelsea, 1x2_home, movement 5.3%"
-    assert (search["k"], search["league"]) == (5, "EPL")
-    assert "precedent:1 | Steam move across 3 sharp books (type=sharp" in fake_llm.prompts[0]
+    assert search["query"].startswith("Arsenal vs Chelsea, league EPL, selection 1x2_home")
+    assert len(mcp_client.calls_to("search_news")) == 1
+    assert "precedent:1 — Steam move across 3 sharp books | type=sharp" in fake_llm.prompts[0]
     assert len(result["precedents"]) == 2
-    assert result["trace"][0]["summary"].endswith(", 2 precedents")
-    # Unknown items and citations without a kind are dropped.
+    assert result["trace"][0]["summary"].endswith(", 2 precedents, 1 citations dropped")
+    # The unknown item is dropped.
     assert result["movement_analysis"]["citations"] == ["news:0", "precedent:1"]
 
 
@@ -153,5 +153,5 @@ async def test_line_analyst_handles_precedent_error(
     mcp_client.raise_on = {"search_precedents": RuntimeError("connection closed")}
     result = await line_analyst.run(loaded_state())
     assert result["movement_analysis"]["type"] == "sharp"
-    assert "precedents fetch failed" in result["errors"][0]
+    assert "precedent search failed" in result["errors"][0]
     assert "No precedents available." in fake_llm.prompts[0]

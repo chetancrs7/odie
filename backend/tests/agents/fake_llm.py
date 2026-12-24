@@ -14,7 +14,7 @@ CANNED: dict[type[BaseModel], BaseModel] = {
         direction="home",
         confidence=0.8,
         reasoning="Pinnacle shortened first and Bet365 followed.",
-        citations=["news:0", "news:7"],
+        citations=["news:0"],
     ),
     RiskAssessment: RiskAssessment(
         recommendation="NO_SIGNAL",

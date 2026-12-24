@@ -7,7 +7,7 @@ from typing import Any
 import mcp
 import mcp.client.stdio
 import pytest
-from mcp.types import CallToolResult, TextContent
+from mcp.types import CallToolResult, ListToolsResult, TextContent
 
 from app.mcp_server import client as mcp_client
 from app.mcp_server.client import OdyxMCPClient
@@ -19,6 +19,7 @@ TOOLS = [
     "get_team_news",
     "get_team_form",
     "search_precedents",
+    "search_news",
 ]
 
 
@@ -48,6 +49,9 @@ class FakeSession:
     async def initialize(self) -> None:
         if self.initialize_error:
             raise self.initialize_error
+
+    async def list_tools(self) -> ListToolsResult:
+        return ListToolsResult(tools=[])
 
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> CallToolResult:
         self.calls.append((name, arguments))

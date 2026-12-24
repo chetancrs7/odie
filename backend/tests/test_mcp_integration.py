@@ -63,6 +63,8 @@ async def test_real_server(match_id: str) -> None:
         assert (await client.get_team_form("Nobody", 0))["found"] is False
         assert isinstance(await client.search_precedents("sharp move", k=2), list)
 
+        assert isinstance(await client.search_news("injury", k=2, league="EPL"), list)
+
         with pytest.raises(RuntimeError, match="invalid match_id: nope"):
             await client.get_match_info("nope")
         with pytest.raises(RuntimeError, match="no_such_tool"):
