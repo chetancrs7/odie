@@ -27,7 +27,15 @@ from app.db.session import SessionFactory
 from app.mcp_server import client as mcp_client
 
 LIST_LIMIT = 10
-JSON_KEYS = ("final_report", "claim_analysis", "portfolio_assessment", "trace", "errors")
+JSON_KEYS = (
+    "final_report",
+    "movement_analysis",
+    "citation_objects",
+    "claim_analysis",
+    "portfolio_assessment",
+    "trace",
+    "errors",
+)
 
 
 def list_matches() -> int:
@@ -115,8 +123,13 @@ def print_report(state: OdyxState) -> None:
                 print(f"  - {item}")
     if report["citations"]:
         print("\nCitations")
-        for item in report["citations"]:
-            print(f"  [news:{item['index']}] {item['source']}: {item['title']} ({item['url']})")
+        # The numbers match the [1], [2] markers in the narrative.
+        for number, item in enumerate(report["citations"], start=1):
+            if item["kind"] == "precedent":
+                text = f"{item['summary']} ({item['movement_type']}, {item['league']})"
+            else:
+                text = f"{item['source']}: {item['title']} ({item['url']})"
+            print(f"  [{number}] {item['kind']}: {text}")
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:

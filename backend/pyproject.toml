@@ -64,4 +64,5 @@ markers = [
     "db: needs a migrated Postgres database; skipped when it is unreachable",
     "aws: needs LocalStack with the Terraform resources; skipped when it is unreachable",
     "mcp: starts the real MCP server as a subprocess; runs only with RUN_MCP_TESTS=1",
+    "rag_eval: grades real answers with Groq; runs only with RUN_RAG_EVAL=1",
 ]

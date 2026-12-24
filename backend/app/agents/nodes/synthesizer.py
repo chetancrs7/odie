@@ -1,11 +1,12 @@
 """Write the final report with the deep LLM."""
 
+import copy
+import json
 from typing import Any
 
 from app.agents import llm
 from app.agents.nodes._base import (
     NodeResult,
-    cited_indices,
     describe_error,
     match_label,
     movement_text,
@@ -14,6 +15,7 @@ from app.agents.nodes._base import (
     to_json,
 )
 from app.agents.prompts import render_prompt
+from app.agents.rag.citations import validate_and_resolve_citations
 from app.agents.schemas import FinalReport
 from app.agents.state import OdyxState
 
@@ -23,19 +25,26 @@ NO_ASSESSMENT = {"recommendation": "NO_SIGNAL", "confidence": 0.0, "ev_pct": 0.0
 
 
 def _citations(state: OdyxState) -> list[dict[str, Any]]:
-    """Look up the news items that the line analyst cited."""
-    news_items = state.get("news_items", [])
+    """Return a copy of the items that the line analyst cited.
+
+    A state without `citation_objects`, for example one saved by an older version, still has
+    the `news:N` strings, which are looked up in the match's news.
+    """
+    citations = state.get("citation_objects")
+    if citations:
+        return copy.deepcopy(citations)
     cited = (state.get("movement_analysis") or {}).get("citations", [])
-    return [
-        {
-            "index": index,
-            "source": news_items[index]["source"],
-            "title": news_items[index]["title"],
-            "url": news_items[index]["url"],
-            "published_at": news_items[index]["published_at_iso"],
-        }
-        for index in cited_indices(cited, news_items)
+    resolved, _ = validate_and_resolve_citations(cited, state.get("news_items", []), [], [])
+    return resolved
+
+
+def _numbered(citations: list[dict[str, Any]]) -> str:
+    """List the citations with the numbers that the narrative refers to."""
+    lines = [
+        f"[{number}] {json.dumps(item, ensure_ascii=False)}"
+        for number, item in enumerate(citations, start=1)
     ]
+    return "\n".join(lines) or "none"
 
 
 def _build_context(state: OdyxState, citations: list[dict[str, Any]]) -> str:
@@ -46,7 +55,7 @@ def _build_context(state: OdyxState, citations: list[dict[str, Any]]) -> str:
         "movement_analysis": to_json(state.get("movement_analysis")),
         "risk_assessment": to_json(state.get("risk_assessment")),
         "quant_baseline": to_json(state.get("quant_baseline")),
-        "Cited news": to_json(citations) if citations else "none",
+        "Citations (structured)": _numbered(citations),
     }
     for name in ("claim_analysis", "portfolio_assessment"):
         if state.get(name):

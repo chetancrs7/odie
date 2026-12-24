@@ -88,8 +88,20 @@ class Settings(BaseSettings):
     mcp_startup_timeout_seconds: int = 20
     # Must match how the precedents were seeded: true for `make db-seed-fast`.
     embedding_fast: bool = True
-    # The line analyst ignores precedents that are less similar than this (0 to 1).
-    precedent_min_similarity: float = 0.3
+
+    # Retrieval of precedents and related news
+    rag_top_k_precedents: int = 5
+    rag_top_k_news: int = 5
+    rag_rerank_enabled: bool = True
+    rag_rerank_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    # Search results per kind before filtering and reranking
+    rag_rerank_pool_size: int = 20
+    # Search results that are less similar than this (0 to 1) are ignored.
+    rag_min_similarity: float = 0.35
+    rag_keyword_hybrid_enabled: bool = True
+    # Relative to backend/
+    rag_eval_dataset_path: str = "evals/rag_dataset.json"
+    rag_faithfulness_threshold: float = 0.7
 
     # Auth (Keycloak OIDC)
     oidc_issuer: str = "http://localhost:8080/realms/odie"

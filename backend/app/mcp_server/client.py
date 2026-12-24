@@ -61,6 +61,11 @@ class OdyxMCPClient:
             await stack.aclose()
             raise
         self._stack, self._session = stack, session
+        tools = await self.list_tools()
+        print(
+            f"[mcp] connected; tools={len(tools)}; EMBEDDING_FAST={get_settings().embedding_fast}",
+            file=sys.stderr,
+        )
         return self
 
     async def __aexit__(
@@ -147,9 +152,36 @@ class OdyxMCPClient:
         k: int = 5,
         movement_type: str | None = None,
         league: str | None = None,
+        keyword: str | None = None,
     ) -> list[dict[str, Any]]:
         result: list[dict[str, Any]] = await self.call_tool(
-            "search_precedents", query=query, k=k, movement_type=movement_type, league=league
+            "search_precedents",
+            query=query,
+            k=k,
+            movement_type=movement_type,
+            league=league,
+            keyword=keyword,
+        )
+        return result
+
+    async def search_news(
+        self,
+        query: str,
+        k: int = 5,
+        match_id: str | None = None,
+        league: str | None = None,
+        since_iso: str | None = None,
+        exclude_match_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        filters = {
+            "match_id": match_id,
+            "league": league,
+            "since_iso": since_iso,
+            "exclude_match_id": exclude_match_id,
+        }
+        given = {name: value for name, value in filters.items() if value is not None}
+        result: list[dict[str, Any]] = await self.call_tool(
+            "search_news", query=query, k=k, **given
         )
         return result
 

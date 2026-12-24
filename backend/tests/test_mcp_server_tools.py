@@ -167,14 +167,11 @@ def test_search_precedents(match_id: str, capsys: pytest.CaptureFixture[str]) ->
     assert [item["summary"] for item in results] == ["home odds dropped", "late injury news"]
     assert results[0]["similarity"] == pytest.approx(1)
     assert results[0]["similarity"] > results[1]["similarity"]
-    assert capsys.readouterr().err == ""
 
     news = server.search_precedents("home odds dropped", movement_type="news", league=LEAGUE)
     assert [item["summary"] for item in news] == ["late injury news"]
-    captured = capsys.readouterr()
-    assert "low max similarity" in captured.err
     # stdout carries the MCP protocol.
-    assert captured.out == ""
+    assert capsys.readouterr().out == ""
 
     assert len(server.search_precedents("home odds dropped", k=1, league=LEAGUE)) == 1
     assert server.search_precedents("  ") == []

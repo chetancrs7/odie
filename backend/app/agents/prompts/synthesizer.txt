@@ -12,7 +12,7 @@ Rules:
 
 Answer:
 - summary: 1 or 2 sentences, at most 200 characters.
-- narrative: 200 to 300 words of Markdown with the headings "## What happened", "## Why" and "## Verdict". Mark a cited news item as [news:N]. The last line must be: This is analytical output, not betting advice.
+- narrative: 200 to 300 words of Markdown with the headings "## What happened", "## Why" and "## Verdict". Where a cited item supports a statement, add its number from "Citations (structured)", like [1] or [2]. Use only numbers from that list, and none if it is empty. An item of the kind precedent is a past movement, and related_news is about another match: never present them as facts about this match. The last line must be: This is analytical output, not betting advice.
 - bull_case: 2 or 3 short points in favor of the bet.
 - bear_case: 2 or 3 short points against it.
 - risk_notes: 1 to 3 notes, including the important ones from risk_assessment.

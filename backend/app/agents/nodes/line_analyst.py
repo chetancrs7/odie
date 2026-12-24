@@ -5,7 +5,6 @@ from typing import Any
 from app.agents import llm
 from app.agents.nodes._base import (
     NodeResult,
-    cited_indices,
     describe_error,
     match_label,
     movement_text,
@@ -15,41 +14,18 @@ from app.agents.nodes._base import (
 )
 from app.agents.odds import current_prices
 from app.agents.prompts import render_prompt
+from app.agents.rag.citations import validate_and_resolve_citations
+from app.agents.rag.retrieve import retrieve_with_settings
 from app.agents.schemas import MovementVerdict
-from app.agents.state import MARKET_GROUPS, OdyxState, market_group_of
+from app.agents.state import MARKET_GROUPS, NewsItemRef, OdyxState, market_group_of
 from app.core.config import get_settings
 from app.mcp_server.client import get_mcp_client
 
 NEWS_BODY_CHARS = 200
-MAX_PRECEDENTS = 5
 
 UNAVAILABLE = MovementVerdict(
     type="none", direction="none", confidence=0.0, reasoning="LLM unavailable"
 ).model_dump()
-
-
-async def _search_precedents(state: OdyxState) -> list[dict[str, Any]]:
-    """Return past movements that resemble this one.
-
-    Weak matches are dropped. With EMBEDDING_FAST=true that is nearly all of them, because
-    hash embeddings only match identical text.
-    """
-    match = state.get("match_info")
-    if match is None:
-        return []
-    movement = state_movement(state)
-    moved = movement.movement_pct if movement else 0.0
-    client = await get_mcp_client()
-    precedents = await client.search_precedents(
-        query=(
-            f"{match['home_team']} vs {match['away_team']}, {state['selection']}, "
-            f"movement {moved:.1%}"
-        ),
-        k=MAX_PRECEDENTS,
-        league=match["league"],
-    )
-    minimum = get_settings().precedent_min_similarity
-    return [item for item in precedents if item["similarity"] >= minimum]
 
 
 def _odds_table(state: OdyxState) -> str:
@@ -70,25 +46,27 @@ def _market_summary(state: OdyxState) -> str:
     return "\n".join(lines)
 
 
-def _news_list(state: OdyxState) -> str:
+def _news_list(kind: str, items: list[NewsItemRef]) -> str:
     lines = [
-        f"news:{index} | {item['source']} | {item['published_at_iso']} | {item['title']} | "
+        f"{kind}:{index} — {item['source']} | {item['title']} | {item['published_at_iso']} | "
         f"{' '.join(item['body'].split())[:NEWS_BODY_CHARS]}"
-        for index, item in enumerate(state.get("news_items", []))
+        for index, item in enumerate(items)
     ]
-    return "\n".join(lines) or "no news available"
+    return "\n".join(lines) or "No news available."
 
 
 def _precedent_list(precedents: list[dict[str, Any]]) -> str:
     lines = [
-        f"precedent:{index} | {item['summary']} (type={item['movement_type']}, "
-        f"league={item['league']}, similarity={item['similarity']:.2f})"
+        f"precedent:{index} — {item['summary']} | type={item['movement_type']} | "
+        f"league={item['league']} | similarity={item['similarity']:.2f}"
         for index, item in enumerate(precedents)
     ]
     return "\n".join(lines) or "No precedents available."
 
 
-def _build_context(state: OdyxState, precedents: list[dict[str, Any]]) -> str:
+def _build_context(
+    state: OdyxState, related_news: list[NewsItemRef], precedents: list[dict[str, Any]]
+) -> str:
     baseline = state.get("quant_baseline") or {}
     keys = ("home_prob", "draw_prob", "away_prob", "selection_prob")
     sections = {
@@ -97,43 +75,51 @@ def _build_context(state: OdyxState, precedents: list[dict[str, Any]]) -> str:
         "Movement": movement_text(state_movement(state)),
         "Price history of the selection (most recent ticks, oldest first)": _odds_table(state),
         "Current prices in this market": _market_summary(state),
-        "News, newest first": _news_list(state),
         "Quant baseline": to_json({key: baseline.get(key) for key in keys}),
-        "Precedents (historical similar movements)": _precedent_list(precedents),
+        "Match News (cite as news:N)": _news_list("news", state.get("news_items", [])),
+        "Related News (cite as related_news:N)": _news_list("related_news", related_news),
+        "Precedents (cite as precedent:N)": _precedent_list(precedents),
     }
-    return "\n\n".join(f"### {title}\n{body}" for title, body in sections.items())
+    return "\n\n".join(f"## {title}\n{body}" for title, body in sections.items())
 
 
 @node("line_analyst", fallback={"movement_analysis": UNAVAILABLE})
 async def run(state: OdyxState) -> NodeResult:
     errors = []
     precedents: list[dict[str, Any]] = []
+    related_news: list[NewsItemRef] = []
     try:
-        precedents = await _search_precedents(state)
+        found = await retrieve_with_settings(await get_mcp_client(), state)
+        precedents, related_news = found["precedents"], found["related_news"]
+        errors += found["errors"]
     except Exception as error:
-        errors.append(f"precedents fetch failed: {describe_error(error)}")
-    found = f", {len(precedents)} precedents" if precedents else ""
+        errors.append(f"retrieval failed: {describe_error(error)}")
+    update: dict[str, Any] = {"precedents": precedents, "related_news": related_news}
+    counts = f", {len(precedents)} precedents" if precedents else ""
+    counts += f", {len(related_news)} related news" if related_news else ""
 
     try:
         verdict = await llm.ask(
             llm.get_deep_llm(),
             MovementVerdict,
-            render_prompt("line_analyst", _build_context(state, precedents)),
+            render_prompt("line_analyst", _build_context(state, related_news, precedents)),
         )
     except Exception as error:
         reason = describe_error(error)
-        update = {"movement_analysis": UNAVAILABLE, "precedents": precedents}
-        return NodeResult(update, f"error: {reason}{found}", [*errors, reason])
+        update |= {"movement_analysis": UNAVAILABLE, "citation_objects": []}
+        return NodeResult(update, f"error: {reason}{counts}", [*errors, reason])
 
-    # Drop citations of items that do not exist.
-    citations = [
-        f"{kind}:{index}"
-        for kind, items in (("news", state.get("news_items", [])), ("precedent", precedents))
-        for index in cited_indices(verdict.citations, items, kind)
-    ]
+    resolved, dropped = validate_and_resolve_citations(
+        verdict.citations, state.get("news_items", []), related_news, precedents
+    )
+    if dropped:
+        errors.append(f"dropped {len(dropped)} invalid citations: {dropped}")
+        counts += f", {len(dropped)} citations dropped"
+    citations = [f"{item['kind']}:{item['index']}" for item in resolved]
     analysis = verdict.model_copy(update={"citations": citations})
+    update |= {"movement_analysis": analysis.model_dump(), "citation_objects": resolved}
     return NodeResult(
-        {"movement_analysis": analysis.model_dump(), "precedents": precedents},
-        f"type={verdict.type} dir={verdict.direction} conf={verdict.confidence:.2f}{found}",
+        update,
+        f"type={verdict.type} dir={verdict.direction} conf={verdict.confidence:.2f}{counts}",
         errors,
     )

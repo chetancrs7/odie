@@ -21,7 +21,16 @@ REPORT = {
     "bull_case": ["Sharp books moved."],
     "bear_case": [],
     "risk_notes": [],
-    "citations": [{"index": 0, "source": "BBC", "title": "Out", "url": None, "published_at": ""}],
+    "citations": [
+        {"kind": "news", "index": 0, "source": "BBC", "title": "Out", "url": None},
+        {
+            "kind": "precedent",
+            "index": 2,
+            "summary": "Steam move",
+            "movement_type": "sharp",
+            "league": "EPL",
+        },
+    ],
 }
 TRACE = [{"node": "synthesizer", "duration_ms": 12, "status": "ok", "summary": "done"}]
 
@@ -66,7 +75,13 @@ def test_json_output(received: list[OdyxState], capsys: pytest.CaptureFixture[st
 def test_text_output(received: list[OdyxState], capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(ARGS) == 0
     output = capsys.readouterr().out
-    for text in ("verdict     WAIT", "synthesizer", "Bull case", "[news:0] BBC: Out"):
+    for text in (
+        "verdict     WAIT",
+        "synthesizer",
+        "Bull case",
+        "[1] news: BBC: Out",
+        "[2] precedent: Steam",
+    ):
         assert text in output
 
 

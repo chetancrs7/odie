@@ -21,6 +21,12 @@ from scripts.run_ingest_local import load_handler
 INGEST_NOW = "2025-03-15T10:00:00Z"
 
 
+@pytest.fixture(autouse=True)
+def no_reranking(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the graph from downloading the cross-encoder."""
+    monkeypatch.setattr(get_settings(), "rag_rerank_enabled", False)
+
+
 @pytest.fixture(scope="session")
 def db_available() -> None:
     """Skip database tests when Postgres is unreachable.

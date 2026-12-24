@@ -4,7 +4,7 @@ import functools
 import json
 import logging
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
@@ -104,18 +104,6 @@ def movement_text(movement: Movement | None) -> str:
 def state_movement(state: OdyxState) -> Movement | None:
     """Measure the movement of the analyzed selection."""
     return measure_movement(state.get("odds_history", []))
-
-
-def cited_indices(citations: list[str], items: Sequence[Any], kind: str = "news") -> list[int]:
-    """Return the indices behind `kind:N` citations, without unknown or repeated ones."""
-    indices: list[int] = []
-    for citation in citations:
-        prefix, _, number = citation.strip().strip("[]").partition(":")
-        if prefix != kind or not number.isdecimal():
-            continue
-        if int(number) < len(items) and int(number) not in indices:
-            indices.append(int(number))
-    return indices
 
 
 def to_json(value: Any) -> str:
