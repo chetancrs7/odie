@@ -9,6 +9,7 @@ ODDS_API_KEY ?= PLACEHOLDER_SET_ME
 	db-migrate db-reset db-seed db-seed-fast db-seed-reset db-upgrade-rev db-bootstrap \
 	frontend-install frontend-dev frontend-lint frontend-build \
 	tf-init tf-plan tf-apply tf-destroy tf-fmt tf-validate tf-verify \
+	lambda-invoke ingest-local sync-ticks ingest-all \
 	ci clean
 
 # --- Local stack ---
@@ -97,6 +98,24 @@ tf-validate:
 
 tf-verify:
 	cd backend && uv run python -m scripts.verify_aws_resources
+
+# --- Odds ingestion ---
+# Needs `make dev-up` (LocalStack runs the Lambda through the Docker socket) and `make tf-apply`.
+# MSYS_NO_PATHCONV stops Git Bash from rewriting /tmp into a Windows path.
+lambda-invoke:
+	export MSYS_NO_PATHCONV=1; docker exec $$(docker compose ps -q localstack) awslocal lambda invoke --function-name odie-fetch-odds --payload '{"force_synthetic": true}' /tmp/lambda_out.json && docker exec $$(docker compose ps -q localstack) cat /tmp/lambda_out.json
+
+# Runs the same handler without the Lambda runtime.
+ingest-local:
+	cd backend && uv run python -m scripts.run_ingest_local --force-synthetic
+
+sync-ticks:
+	cd backend && uv run python -m scripts.sync_ticks_to_postgres
+
+ingest-all:
+	$(MAKE) tf-apply
+	$(MAKE) lambda-invoke
+	$(MAKE) sync-ticks
 
 # --- Aggregates ---
 ci: backend-lint backend-test frontend-lint frontend-build
