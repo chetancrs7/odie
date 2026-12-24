@@ -1,6 +1,15 @@
-"""Shared fixtures for database and LocalStack tests."""
+"""Shared fixtures for database, LocalStack and API tests."""
 
 import os
+
+# Before the first import of the app, which reads the settings only once. Fixed values keep a
+# developer's own .env from changing the results.
+os.environ.setdefault("GUEST_TOKEN_SECRET", "test-guest-secret")
+os.environ.setdefault("INTERNAL_API_TOKEN", "test-internal-token")
+os.environ.setdefault("DEV_AUTH_BYPASS_USER", "")
+os.environ.setdefault("MCP_SERVER_ENABLED", "true")
+
+# ruff: noqa: E402
 from collections.abc import Callable, Iterator
 from typing import Any
 
