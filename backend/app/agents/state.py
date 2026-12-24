@@ -1,7 +1,7 @@
 """The state that flows through the graph."""
 
 from datetime import UTC, datetime
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, NotRequired, TypedDict
 
 DepthMode = Literal["quick", "deep"]
 
@@ -32,6 +32,7 @@ class NewsItemRef(TypedDict):
     body: str
     url: str | None
     published_at_iso: str
+    similarity: NotRequired[float]  # only in related_news
 
 
 class OdyxState(TypedDict, total=False):
@@ -51,11 +52,13 @@ class OdyxState(TypedDict, total=False):
     odds_history: list[OddsTickRef]  # ticks of the analyzed selection, oldest first
     market_context_ticks: list[OddsTickRef]  # ticks of every selection in its market
     news_items: list[NewsItemRef]
-    precedents: list[dict[str, Any]]  # empty until feat/rag
+    related_news: list[NewsItemRef]  # about other matches in the league
+    precedents: list[dict[str, Any]]  # similar past movements
 
     # Computed. The dicts are dumps of the models in schemas.py.
     quant_baseline: dict[str, Any] | None  # see nodes/quant.py
     movement_analysis: dict[str, Any] | None  # MovementVerdict
+    citation_objects: list[dict[str, Any]]  # the items that movement_analysis cites
     claim_analysis: dict[str, Any] | None  # ClaimAnalysis
     portfolio_assessment: dict[str, Any] | None  # PortfolioAssessment
     risk_assessment: dict[str, Any] | None  # RiskAssessment
@@ -111,9 +114,11 @@ def new_state(
         odds_history=[],
         market_context_ticks=[],
         news_items=[],
+        related_news=[],
         precedents=[],
         quant_baseline=None,
         movement_analysis=None,
+        citation_objects=[],
         claim_analysis=None,
         portfolio_assessment=None,
         risk_assessment=None,
