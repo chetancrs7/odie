@@ -28,6 +28,8 @@ ENV PATH="/opt/venv/bin:$PATH" \
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY app ./app
+# The API starts this script as its MCP server. Without it, every analysis ends in NO_SIGNAL.
+COPY scripts/mcp_entrypoint.py ./scripts/mcp_entrypoint.py
 
 USER odie
 EXPOSE 7860
