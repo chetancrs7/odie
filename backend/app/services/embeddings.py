@@ -24,7 +24,8 @@ def _get_model() -> "SentenceTransformer":
     # Imported here because it pulls in torch, which takes seconds to load.
     from sentence_transformers import SentenceTransformer
 
-    return SentenceTransformer(MODEL_NAME)
+    # The model is public. Without token=False, an expired Hugging Face login blocks it.
+    return SentenceTransformer(MODEL_NAME, token=False)
 
 
 def _hash_embedding(text: str) -> list[float]:
