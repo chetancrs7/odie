@@ -13,6 +13,7 @@ ODDS_API_KEY ?= PLACEHOLDER_SET_ME
 	download-data train-quant upload-model eval-quant quant-bootstrap \
 	run-graph run-graph-quick run-graph-deep run-graph-json run-graph-mcp \
 	mcp-run mcp-inspect-list mcp-inspect-call \
+	api-dev api-docs \
 	build-rag-dataset eval-rag eval-rag-llm \
 	ci clean
 
@@ -38,6 +39,14 @@ backend-test:
 
 backend-lint:
 	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy app
+
+# The same as backend-dev
+api-dev:
+	cd backend && uv run uvicorn app.main:app --reload --port 8000
+
+api-docs:
+	@echo "Swagger UI: http://localhost:8000/docs"
+	@echo "OpenAPI JSON: http://localhost:8000/openapi.json"
 
 # --- Database ---
 db-migrate:
