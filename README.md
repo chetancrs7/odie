@@ -160,6 +160,27 @@ uv run python -m scripts.run_graph --match-id <id> --selection 1x2_away --stream
 
 The tests need no key. The `claim_analyst` and `portfolio_risk` steps are placeholders that phase 5 will fill in. [The architecture notes](docs/architecture.md#langgraph-state-machine) describe the nodes, the routing and how the numbers are computed.
 
+## MCP tool server
+
+The graph reads matches, odds, news, team form and past movements through a [Model Context Protocol](https://modelcontextprotocol.io) server with 6 tools. `run_graph.py` starts and stops the server by itself. To try the tools directly, with Postgres running and seeded:
+
+```bash
+make mcp-inspect-list
+make mcp-inspect-call tool=get_match_info args='{"match_id":"<id>"}'
+make run-graph-mcp   # full analysis, same as run-graph-deep
+```
+
+`make run-graph` lists match IDs. Other MCP clients can start the server with `python -m scripts.mcp_entrypoint`, for example the MCP Inspector:
+
+```bash
+cd backend
+npx @modelcontextprotocol/inspector uv run python -m scripts.mcp_entrypoint
+```
+
+`EMBEDDING_FAST` must match how the precedents were seeded: `true` (the default) for `make db-seed-fast` and `make db-bootstrap`, `false` for `make db-seed`. Fast embeddings only match identical text, so use `make db-seed` if you want the analysis to use precedents.
+
+[The architecture notes](docs/architecture.md#mcp-tool-server) describe the tools, the client and the error handling.
+
 ## Services
 
 | Service | Address | Credentials |
@@ -218,7 +239,7 @@ uv lock
 
 ## Current state
 
-The repo skeleton, local Docker stack, CI, a FastAPI app with health endpoints, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, and a placeholder home page. There are no data endpoints or login yet.
+The repo skeleton, local Docker stack, CI, a FastAPI app with health endpoints, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, and a placeholder home page. There are no data endpoints or login yet.
 
 ## Roadmap
 
