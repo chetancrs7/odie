@@ -110,8 +110,8 @@ It is never the chance that the bet wins.
 | --- | --- | --- |
 | `match_id`, `selection`, `depth_mode`, `user_id`, `user_claim`, `bet_context` | Caller | The request |
 | `user_profile` | `load_user_context` | Betting preferences |
-| `match_info`, `odds_history`, `market_context_ticks`, `news_items` | `data_hunter` | Rows from Postgres; ticks are oldest first, news newest first |
-| `precedents` | `line_analyst` | Empty until `feat/rag` |
+| `match_info`, `odds_history`, `market_context_ticks`, `news_items` | `data_hunter` | Results of the MCP tools; ticks are oldest first, news newest first |
+| `precedents` | `line_analyst` | Similar past movements, often none; see [Precedent search](#precedent-search) |
 | `quant_baseline` | `quant` | 1X2 probabilities, `selection_prob`, `favorite`, `is_fallback`, `model_version` |
 | `movement_analysis`, `claim_analysis`, `portfolio_assessment`, `risk_assessment`, `final_report` | The node of that step | Dumps of the models in `schemas.py` |
 | `trace` | Every node | Node, start time, duration, summary and status |
@@ -125,15 +125,16 @@ A node never raises. It adds a message to `errors`, marks its trace entry as `er
 
 | Failure | Result |
 | --- | --- |
-| Match not found, or database unreachable | `NO_SIGNAL`, "Upstream error." |
+| Match not found, or MCP server or database unreachable | `NO_SIGNAL`, "Upstream error." |
+| `quant` cannot load the team form | Neutral form for both teams |
+| `line_analyst` cannot search precedents | The analysis runs without them |
 | `line_analyst` gets no answer | Movement type `none`, which leads to `NO_SIGNAL` |
 | `risk_manager` gets no answer | The computed recommendation without an explanation |
 | `synthesizer` gets no answer | The computed verdict without a narrative |
 
 ### Where later branches plug in
 
-- `data_hunter._fetch_from_db` becomes a call to MCP tools in `feat/mcp-server`.
-- `line_analyst._retrieve_precedents` becomes a pgvector search in `feat/rag`.
+- `line_analyst._search_precedents` gets better queries and reranking in `feat/rag`.
 - `claim_analyst` and `portfolio_risk` get their logic in phase 5.
 
 ### How to run
@@ -147,6 +148,78 @@ A node never raises. It adds a message to `errors`, marks its trace entry as `er
 `python -m scripts.run_graph --help` shows the other options, such as `--claim`, `--bet-odds` and `--stream`.
 
 ## MCP tool server
+
+The graph reads its data through a [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server instead of querying Postgres itself. The nodes decide what to do with the data, and the server alone knows how it is stored. Because the protocol is a standard, other MCP clients can use the same tools, and the server could later run elsewhere or be written in another language without changes to the nodes.
+
+```text
+[LangGraph node] -> [OdyxMCPClient] -> (JSON-RPC over stdio) -> [FastMCP server process] -> [Postgres]
+```
+
+### Tools
+
+| Tool | Purpose | Data source | Used by | Returns |
+| --- | --- | --- | --- | --- |
+| `get_match_info` | Teams, league, kickoff and status | `matches` | `data_hunter` | Object; fails if the match does not exist |
+| `get_odds_history` | Odds of one selection | `odds_ticks` | `data_hunter` | List, oldest first |
+| `get_market_context_ticks` | Odds of all selections in a market | `odds_ticks` | `data_hunter` | List, oldest first |
+| `get_team_news` | News about a match | `news_items` | `data_hunter` | List, newest first |
+| `get_team_form` | Averages over a team's last 5 matches | `team_form` | `quant` | Object with `found` |
+| `search_precedents` | Similar past movements | `precedents` (pgvector) | `line_analyst` | List, most similar first |
+
+The tools in `backend/app/mcp_server/server.py` are plain functions, so tests call them directly. Each call opens its own database session and returns only JSON types.
+
+The two odds tools return the newest `limit` ticks, 50 by default. `data_hunter` asks for 2,000, because movement and opening prices need the whole history.
+
+`load_user_context` still reads `user_profiles` directly, and the quant model runs in the graph's process.
+
+### Client lifecycle
+
+`OdyxMCPClient` starts the server as a subprocess and keeps one session open until it is closed. There are two ways to use it:
+
+- **Shared client:** call `init_mcp_client()` once, let the nodes call `get_mcp_client()`, and call `close_mcp_client()` at the end. `run_graph.py` does this.
+- **Context manager:** `async with OdyxMCPClient() as client:` for a client of your own, as in `inspect_mcp.py`.
+
+Open and close the client in the same asyncio task, which the SDK requires.
+
+The client uses the `mcp` SDK directly. `MultiServerMCPClient` from `langchain-mcp-adapters` opens a session for every call by default, which would start a new server process each time and take several seconds. The adapter stays installed for a later phase, in which an LLM may choose the tools.
+
+On stdio, stdout belongs to the protocol. Server code must print to stderr only.
+
+### Precedent search
+
+`line_analyst` searches for past movements in the same league that resemble the current one. It ignores results with a similarity below `PRECEDENT_MIN_SIMILARITY` (0.3), and the LLM can cite the rest as `precedent:N`.
+
+`EMBEDDING_FAST` must match how the precedents were seeded:
+
+| Seeded with | Setting | Effect |
+| --- | --- | --- |
+| `make db-seed-fast` or `make db-bootstrap` | `EMBEDDING_FAST=true` (default) | Hash embeddings only match identical text, so the line analyst almost never gets a precedent |
+| `make db-seed` | `EMBEDDING_FAST=false` | Real embeddings; related precedents score about 0.4 to 0.5 |
+
+If the best similarity is below 0.1, the server prints a warning, because the two may not match. With hash embeddings this is common and harmless.
+
+With real embeddings, the first search of a server process also loads the model, which took over 20 seconds in a test. Every run of `run_graph.py` starts a new process and pays this again.
+
+The search is a plain pgvector query for now. `feat/rag` will improve the query, add reranking and evaluate the results with Ragas.
+
+### Errors
+
+A failed call raises an error in the node, which records it in `errors` and is not retried. Without a match or odds, the graph ends in `no_signal`. Without team form or precedents, it goes on. The [error table](#errors) above lists all cases.
+
+`MCP_SERVER_ENABLED=false` and the `--no-mcp` flag of `run_graph.py` skip the server, so every run ends in `NO_SIGNAL`. They are for testing the error path; the nodes have no other way to load data.
+
+### How to run
+
+With Postgres running and seeded:
+
+```bash
+make mcp-inspect-list   # the 6 tools
+make mcp-inspect-call tool=get_match_info args='{"match_id":"<id>"}'
+make run-graph-mcp      # full analysis; same as run-graph-deep
+make mcp-run            # only the server, for another MCP client
+```
+
+`RUN_MCP_TESTS=1 make backend-test` also runs the test that starts the real server.
 
 ## RAG pipeline (pgvector)
 

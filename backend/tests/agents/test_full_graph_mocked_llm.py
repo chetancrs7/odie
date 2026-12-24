@@ -6,12 +6,14 @@ import pytest
 
 from app.agents import llm
 from app.agents.graph import run_graph
-from app.agents.nodes import data_hunter, quant
+from app.agents.nodes import quant
 from app.agents.nodes.synthesizer import DISCLAIMER
 from app.agents.schemas import FinalReport, MovementVerdict
 from app.agents.state import OdyxState, new_state
+from app.mcp_server.client import set_mcp_client_for_testing
 from tests.agents.fake_llm import CANNED, FakeRawLLM, FakeStructuredLLM
-from tests.agents.samples import MATCH_ID, make_data
+from tests.agents.mock_mcp import MockMCPClient
+from tests.agents.samples import MATCH_ID
 
 DEEP_PATH = [
     "load_user_context",
@@ -36,13 +38,11 @@ BASELINE = {
 
 
 @pytest.fixture
-def fake(monkeypatch: pytest.MonkeyPatch) -> FakeStructuredLLM:
-    """Replace the LLMs, the database and the quant model."""
+def fake(monkeypatch: pytest.MonkeyPatch, mcp_client: MockMCPClient) -> FakeStructuredLLM:
+    """Replace the LLMs, the MCP client and the quant model."""
     model = FakeStructuredLLM()
     use_llm(monkeypatch, model)
-    use_prices(monkeypatch, [2.0, 1.95, 1.9])
     # The compiled graph holds the original function, so replace what it calls.
-    monkeypatch.setattr(quant, "_fetch_form", lambda teams: {})
     monkeypatch.setattr(quant, "_predict", lambda *_: {**BASELINE})
     return model
 
@@ -50,10 +50,6 @@ def fake(monkeypatch: pytest.MonkeyPatch) -> FakeStructuredLLM:
 def use_llm(monkeypatch: pytest.MonkeyPatch, model: Any) -> None:
     monkeypatch.setattr(llm, "get_deep_llm", lambda: model)
     monkeypatch.setattr(llm, "get_quick_llm", lambda: model)
-
-
-def use_prices(monkeypatch: pytest.MonkeyPatch, prices: list[float]) -> None:
-    monkeypatch.setattr(data_hunter, "_fetch_from_db", lambda *_: make_data(prices))
 
 
 def path(state: OdyxState) -> list[str]:
@@ -82,7 +78,7 @@ async def test_prompts_contain_the_data(fake: FakeStructuredLLM) -> None:
     analyst, risk, writer = fake.prompts
     for text in ("Arsenal vs Chelsea", "| Pinnacle | 1.950 |", "news:0 | BBC Sport", "0.55"):
         assert text in analyst
-    assert "no precedents available" in analyst
+    assert "precedent:0 | Sharp move" in analyst
     assert '"recommended_decision": "VALUE"' in risk
     assert '"recommendation": "VALUE"' in writer
     assert not any("{context}" in prompt for prompt in fake.prompts)
@@ -112,9 +108,9 @@ async def test_quick_path_never_calls_a_losing_price_value(
 
 @pytest.mark.parametrize("prices", [[2.0], [2.01, 2.0, 2.0]])
 async def test_no_signal_path(
-    fake: FakeStructuredLLM, monkeypatch: pytest.MonkeyPatch, prices: list[float]
+    fake: FakeStructuredLLM, mcp_client: MockMCPClient, prices: list[float]
 ) -> None:
-    use_prices(monkeypatch, prices)
+    mcp_client.set_prices(prices)
     state = await run_graph(new_state(MATCH_ID, "1x2_home"))
     assert path(state) == ["load_user_context", "data_hunter", "no_signal"]
     assert state["final_report"] is not None
@@ -123,17 +119,30 @@ async def test_no_signal_path(
 
 
 async def test_failed_query_ends_in_no_signal(
-    fake: FakeStructuredLLM, monkeypatch: pytest.MonkeyPatch
+    fake: FakeStructuredLLM, mcp_client: MockMCPClient
 ) -> None:
-    def fail(*_: str) -> None:
-        raise data_hunter.DataError("match not found")
-
-    monkeypatch.setattr(data_hunter, "_fetch_from_db", fail)
+    mcp_client.raise_on = {"get_match_info": RuntimeError("match not found")}
     state = await run_graph(new_state(MATCH_ID, "1x2_home"))
     assert path(state) == ["load_user_context", "data_hunter", "no_signal"]
-    assert state["errors"] == ["data_hunter: DataError: match not found"]
+    assert state["errors"] == ["data_hunter: RuntimeError: match not found"]
     assert state["final_report"] is not None
     assert state["final_report"]["summary"] == "Upstream error."
+
+
+async def test_no_mcp_client_routes_to_no_signal(fake: FakeStructuredLLM) -> None:
+    set_mcp_client_for_testing(None)
+    state = await run_graph(new_state(MATCH_ID, "1x2_home"))
+    assert path(state) == ["load_user_context", "data_hunter", "no_signal"]
+    assert state["final_report"] is not None
+    assert state["final_report"]["verdict"] == "NO_SIGNAL"
+    assert "MCP client not initialized" in state["errors"][0]
+
+
+async def test_quick_path_searches_no_precedents(
+    fake: FakeStructuredLLM, mcp_client: MockMCPClient
+) -> None:
+    await run_graph(new_state(MATCH_ID, "1x2_home", depth_mode="quick"))
+    assert mcp_client.calls_to("search_precedents") == []
 
 
 async def test_llm_that_cannot_be_created(

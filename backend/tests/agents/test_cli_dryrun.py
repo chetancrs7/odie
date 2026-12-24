@@ -6,6 +6,8 @@ import pytest
 
 from app.agents import graph
 from app.agents.state import OdyxState
+from app.core.config import get_settings
+from app.mcp_server import client as mcp_client
 from scripts import run_graph as cli
 
 ARGS = ["--match-id", "00000000-0000-0000-0000-000000000000", "--selection", "1x2_home"]
@@ -22,6 +24,22 @@ REPORT = {
     "citations": [{"index": 0, "source": "BBC", "title": "Out", "url": None, "published_at": ""}],
 }
 TRACE = [{"node": "synthesizer", "duration_ms": 12, "status": "ok", "summary": "done"}]
+
+
+@pytest.fixture(autouse=True)
+def mcp_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Replace the start and stop of the MCP server, and return a log of them."""
+    log: list[str] = []
+
+    async def init(timeout_seconds: int | None = None) -> None:
+        log.append(f"init {timeout_seconds}")
+
+    async def close() -> None:
+        log.append("close")
+
+    monkeypatch.setattr(mcp_client, "init_mcp_client", init)
+    monkeypatch.setattr(mcp_client, "close_mcp_client", close)
+    return log
 
 
 @pytest.fixture
@@ -77,6 +95,39 @@ def test_errors_give_exit_code_1(
     captured = capsys.readouterr()
     assert json.loads(captured.out)["errors"] == ["quant: broken"]
     assert "ERROR quant: broken" in captured.err
+
+
+def test_mcp_server_runs_around_the_graph(received: list[OdyxState], mcp_calls: list[str]) -> None:
+    assert cli.main([*ARGS, "--mcp-timeout", "5"]) == 0
+    assert mcp_calls == ["init 5", "close"]
+
+
+def test_no_mcp_flag(received: list[OdyxState], mcp_calls: list[str]) -> None:
+    assert cli.main([*ARGS, "--no-mcp"]) == 0
+    assert len(received) == 1
+    assert mcp_calls == []
+
+
+def test_disabled_mcp_server(
+    received: list[OdyxState], mcp_calls: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings(), "mcp_server_enabled", False)
+    assert cli.main(ARGS) == 0
+    assert mcp_calls == []
+
+
+def test_graph_still_runs_when_the_mcp_server_fails(
+    received: list[OdyxState],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    async def fail(timeout_seconds: int | None = None) -> None:
+        raise TimeoutError("too slow")
+
+    monkeypatch.setattr(mcp_client, "init_mcp_client", fail)
+    cli.main(ARGS)
+    assert len(received) == 1
+    assert "The MCP server did not start (TimeoutError: too slow)" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

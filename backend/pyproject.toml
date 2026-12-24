@@ -63,4 +63,5 @@ asyncio_default_fixture_loop_scope = "function"
 markers = [
     "db: needs a migrated Postgres database; skipped when it is unreachable",
     "aws: needs LocalStack with the Terraform resources; skipped when it is unreachable",
+    "mcp: starts the real MCP server as a subprocess; runs only with RUN_MCP_TESTS=1",
 ]

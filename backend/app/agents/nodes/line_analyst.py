@@ -18,20 +18,38 @@ from app.agents.prompts import render_prompt
 from app.agents.schemas import MovementVerdict
 from app.agents.state import MARKET_GROUPS, OdyxState, market_group_of
 from app.core.config import get_settings
+from app.mcp_server.client import get_mcp_client
 
 NEWS_BODY_CHARS = 200
+MAX_PRECEDENTS = 5
 
 UNAVAILABLE = MovementVerdict(
     type="none", direction="none", confidence=0.0, reasoning="LLM unavailable"
 ).model_dump()
 
 
-async def _retrieve_precedents(query: str, k: int, league: str | None) -> list[dict[str, Any]]:
-    """Return the k past movements most similar to `query`.
+async def _search_precedents(state: OdyxState) -> list[dict[str, Any]]:
+    """Return past movements that resemble this one.
 
-    This is the seam that feat/rag fills with a pgvector search. Until then there are none.
+    Weak matches are dropped. With EMBEDDING_FAST=true that is nearly all of them, because
+    hash embeddings only match identical text.
     """
-    return []
+    match = state.get("match_info")
+    if match is None:
+        return []
+    movement = state_movement(state)
+    moved = movement.movement_pct if movement else 0.0
+    client = await get_mcp_client()
+    precedents = await client.search_precedents(
+        query=(
+            f"{match['home_team']} vs {match['away_team']}, {state['selection']}, "
+            f"movement {moved:.1%}"
+        ),
+        k=MAX_PRECEDENTS,
+        league=match["league"],
+    )
+    minimum = get_settings().precedent_min_similarity
+    return [item for item in precedents if item["similarity"] >= minimum]
 
 
 def _odds_table(state: OdyxState) -> str:
@@ -61,6 +79,15 @@ def _news_list(state: OdyxState) -> str:
     return "\n".join(lines) or "no news available"
 
 
+def _precedent_list(precedents: list[dict[str, Any]]) -> str:
+    lines = [
+        f"precedent:{index} | {item['summary']} (type={item['movement_type']}, "
+        f"league={item['league']}, similarity={item['similarity']:.2f})"
+        for index, item in enumerate(precedents)
+    ]
+    return "\n".join(lines) or "No precedents available."
+
+
 def _build_context(state: OdyxState, precedents: list[dict[str, Any]]) -> str:
     baseline = state.get("quant_baseline") or {}
     keys = ("home_prob", "draw_prob", "away_prob", "selection_prob")
@@ -72,22 +99,21 @@ def _build_context(state: OdyxState, precedents: list[dict[str, Any]]) -> str:
         "Current prices in this market": _market_summary(state),
         "News, newest first": _news_list(state),
         "Quant baseline": to_json({key: baseline.get(key) for key in keys}),
-        "Precedents": to_json(precedents) if precedents else "no precedents available",
+        "Precedents (historical similar movements)": _precedent_list(precedents),
     }
     return "\n\n".join(f"### {title}\n{body}" for title, body in sections.items())
 
 
 @node("line_analyst", fallback={"movement_analysis": UNAVAILABLE})
 async def run(state: OdyxState) -> NodeResult:
-    match = state.get("match_info")
-    movement = state_movement(state)
-    teams = f"{match['home_team']} vs {match['away_team']}" if match else "unknown match"
-    moved = movement.movement_pct if movement else 0.0
-    precedents = await _retrieve_precedents(
-        f"{teams}, {state['selection']}, movement {moved:.1%}",
-        k=5,
-        league=match["league"] if match else None,
-    )
+    errors = []
+    precedents: list[dict[str, Any]] = []
+    try:
+        precedents = await _search_precedents(state)
+    except Exception as error:
+        errors.append(f"precedents fetch failed: {describe_error(error)}")
+    found = f", {len(precedents)} precedents" if precedents else ""
+
     try:
         verdict = await llm.ask(
             llm.get_deep_llm(),
@@ -97,12 +123,17 @@ async def run(state: OdyxState) -> NodeResult:
     except Exception as error:
         reason = describe_error(error)
         update = {"movement_analysis": UNAVAILABLE, "precedents": precedents}
-        return NodeResult(update, f"error: {reason}", [reason])
+        return NodeResult(update, f"error: {reason}{found}", [*errors, reason])
 
-    # Drop citations of news items that do not exist.
-    indices = cited_indices(verdict.citations, state.get("news_items", []))
-    analysis = verdict.model_copy(update={"citations": [f"news:{index}" for index in indices]})
+    # Drop citations of items that do not exist.
+    citations = [
+        f"{kind}:{index}"
+        for kind, items in (("news", state.get("news_items", [])), ("precedent", precedents))
+        for index in cited_indices(verdict.citations, items, kind)
+    ]
+    analysis = verdict.model_copy(update={"citations": citations})
     return NodeResult(
         {"movement_analysis": analysis.model_dump(), "precedents": precedents},
-        f"type={verdict.type} dir={verdict.direction} conf={verdict.confidence:.2f}",
+        f"type={verdict.type} dir={verdict.direction} conf={verdict.confidence:.2f}{found}",
+        errors,
     )

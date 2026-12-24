@@ -11,7 +11,8 @@ ODDS_API_KEY ?= PLACEHOLDER_SET_ME
 	tf-init tf-plan tf-apply tf-destroy tf-fmt tf-validate tf-verify \
 	lambda-invoke ingest-local sync-ticks ingest-all \
 	download-data train-quant upload-model eval-quant quant-bootstrap \
-	run-graph run-graph-quick run-graph-deep run-graph-json \
+	run-graph run-graph-quick run-graph-deep run-graph-json run-graph-mcp \
+	mcp-run mcp-inspect-list mcp-inspect-call \
 	ci clean
 
 # --- Local stack ---
@@ -153,6 +154,22 @@ run-graph-deep:
 
 run-graph-json:
 	cd backend && uv run python -m scripts.run_graph --match-id $$(uv run python -m scripts.run_graph --list-matches | head -1 | awk '{print $$1}') --selection 1x2_home --depth deep --json
+
+# --- MCP server ---
+# Starts the server on stdio, where it waits for an MCP client. Stop it with Ctrl+C.
+mcp-run:
+	cd backend && uv run python -m scripts.mcp_entrypoint
+
+mcp-inspect-list:
+	cd backend && uv run python -m scripts.inspect_mcp list
+
+# Example: make mcp-inspect-call tool=search_precedents args='{"query": "sharp move", "k": 3}'
+mcp-inspect-call:
+	@if [ -z '$(tool)' ] || [ -z '$(args)' ]; then echo "Usage: make mcp-inspect-call tool=<name> args='<json>'"; exit 1; fi
+	cd backend && uv run python -m scripts.inspect_mcp call $(tool) --args '$(args)'
+
+# Every deep run reads its data through the MCP server.
+run-graph-mcp: run-graph-deep
 
 # --- Aggregates ---
 ci: backend-lint backend-test frontend-lint frontend-build

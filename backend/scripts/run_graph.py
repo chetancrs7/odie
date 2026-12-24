@@ -3,6 +3,7 @@
 Usage: python -m scripts.run_graph --list-matches
        python -m scripts.run_graph --match-id UUID --selection 1x2_home [--depth quick]
            [--user-id ID] [--claim TEXT] [--bet-odds 1.9 [--bet-stake 10]] [--json] [--stream]
+           [--mcp-timeout SECONDS] [--no-mcp]
 
 Exits 1 if any node reported an error, even when there still is a report.
 """
@@ -20,8 +21,10 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.agents import graph
 from app.agents.state import SELECTIONS, OdyxState, new_state
+from app.core.config import get_settings
 from app.db.models import Match
 from app.db.session import SessionFactory
+from app.mcp_server import client as mcp_client
 
 LIST_LIMIT = 10
 JSON_KEYS = ("final_report", "claim_analysis", "portfolio_assessment", "trace", "errors")
@@ -66,6 +69,28 @@ async def stream_graph(state: OdyxState, out: Any) -> OdyxState:
     return final
 
 
+async def _run(state: OdyxState, args: argparse.Namespace, trace_out: Any) -> OdyxState:
+    """Run the graph with the MCP server around it, and print the trace."""
+    use_mcp = get_settings().mcp_server_enabled and not args.no_mcp
+    try:
+        if use_mcp:
+            try:
+                await mcp_client.init_mcp_client(timeout_seconds=args.mcp_timeout)
+            except Exception as error:
+                # Go on without it: the nodes report the missing client, as with --no-mcp.
+                reason = f"{type(error).__name__}: {error}"
+                print(f"The MCP server did not start ({reason}).", file=sys.stderr)
+        if args.stream:
+            return await stream_graph(state, trace_out)
+        final = await graph.run_graph(state)
+        for entry in final.get("trace", []):
+            print(format_trace(entry), file=trace_out)
+        return final
+    finally:
+        if use_mcp:
+            await mcp_client.close_mcp_client()
+
+
 def print_report(state: OdyxState) -> None:
     """Print the final report for a human reader."""
     report = state.get("final_report")
@@ -106,9 +131,17 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--bet-stake", type=float, help="stake of the user's own bet")
     parser.add_argument("--json", action="store_true", help="print JSON instead of text")
     parser.add_argument("--stream", action="store_true", help="print each node as it finishes")
+    parser.add_argument("--mcp-timeout", type=int, help="seconds to wait for the MCP server")
+    parser.add_argument(
+        "--no-mcp",
+        action="store_true",
+        help="debugging aid: do not start the MCP server, so the run ends in NO_SIGNAL",
+    )
     args = parser.parse_args(argv)
     if not args.list_matches and not (args.match_id and args.selection):
         parser.error("--match-id and --selection are required")
+    if args.mcp_timeout is not None and args.mcp_timeout < 1:
+        parser.error("--mcp-timeout must be at least 1")
     if args.bet_odds is not None and args.bet_odds <= 1:
         parser.error("--bet-odds must be above 1")
     if args.bet_stake is not None and args.bet_odds is None:
@@ -144,12 +177,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     # With --json, stdout holds nothing but the JSON.
     trace_out = sys.stderr if args.json else sys.stdout
-    if args.stream:
-        final = asyncio.run(stream_graph(state, trace_out))
-    else:
-        final = asyncio.run(graph.run_graph(state))
-        for entry in final.get("trace", []):
-            print(format_trace(entry), file=trace_out)
+    final = asyncio.run(_run(state, args, trace_out))
 
     if args.json:
         print(json.dumps({key: final.get(key) for key in JSON_KEYS}, indent=2, ensure_ascii=False))

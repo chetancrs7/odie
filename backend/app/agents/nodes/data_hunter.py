@@ -1,96 +1,17 @@
-"""Load the match, its odds and its news. No LLM."""
-
-import asyncio
-from typing import Any
-from uuid import UUID
-
-from sqlalchemy import select
+"""Load the match, its odds and its news through the MCP server. No LLM."""
 
 from app.agents.nodes._base import NodeResult, node
 from app.agents.odds import measure_movement
-from app.agents.state import (
-    MARKET_GROUPS,
-    MatchInfo,
-    NewsItemRef,
-    OddsTickRef,
-    OdyxState,
-    market_group_of,
-)
-from app.db.models import Match, NewsItem, OddsTick
-from app.db.session import SessionLocal
+from app.agents.state import OdyxState, market_group_of
+from app.mcp_server.client import get_mcp_client
 
 MAX_NEWS_ITEMS = 10
 
-
-class DataError(Exception):
-    """Raised when the requested match cannot be loaded."""
-
-
-def _fetch_from_db(match_id: str, selection: str) -> dict[str, Any]:
-    """Return match_info, odds_history, market_context_ticks and news_items.
-
-    This is the seam that feat/mcp-server replaces with calls to MCP tools.
-    """
-    try:
-        match_uuid = UUID(match_id)
-    except ValueError as error:
-        raise DataError("match_id is not a UUID") from error
-    markets = MARKET_GROUPS[market_group_of(selection)]
-
-    with SessionLocal() as session:
-        match = session.get(Match, match_uuid)
-        if match is None:
-            raise DataError("match not found")
-        ticks = session.scalars(
-            select(OddsTick)
-            .where(OddsTick.match_id == match_uuid, OddsTick.market.in_(markets))
-            .order_by(OddsTick.timestamp, OddsTick.id)
-        ).all()
-        news = session.scalars(
-            select(NewsItem)
-            .where(NewsItem.match_id == match_uuid)
-            .order_by(NewsItem.published_at.desc(), NewsItem.id)
-            .limit(MAX_NEWS_ITEMS)
-        ).all()
-
-        market_ticks = [
-            OddsTickRef(
-                market=tick.market,
-                bookmaker=tick.bookmaker,
-                price=f"{tick.price:.3f}",
-                timestamp_iso=tick.timestamp.isoformat(),
-                is_opening=tick.is_opening,
-                is_closing=tick.is_closing,
-            )
-            for tick in ticks
-        ]
-        return {
-            "match_info": MatchInfo(
-                id=str(match.id),
-                external_id=match.external_id,
-                league=match.league,
-                home_team=match.home_team,
-                away_team=match.away_team,
-                kickoff_iso=match.kickoff_utc.isoformat(),
-                status=match.status,
-            ),
-            # The market query already covers the selection, so it is not queried again.
-            "odds_history": [tick for tick in market_ticks if tick["market"] == selection],
-            "market_context_ticks": market_ticks,
-            "news_items": [
-                NewsItemRef(
-                    id=item.id,
-                    source=item.source,
-                    title=item.title,
-                    body=item.body,
-                    url=item.url,
-                    published_at_iso=item.published_at.isoformat(),
-                )
-                for item in news
-            ],
-        }
+# Far above what one match collects. Movement and opening prices need the whole history.
+MAX_TICKS = 2000
 
 
+# If any call fails, all data is dropped, which routes the graph to no_signal.
 @node(
     "data_hunter",
     fallback={
@@ -101,8 +22,23 @@ def _fetch_from_db(match_id: str, selection: str) -> dict[str, Any]:
     },
 )
 async def run(state: OdyxState) -> NodeResult:
-    data = await asyncio.to_thread(_fetch_from_db, state["match_id"], state["selection"])
-    movement = measure_movement(data["odds_history"])
+    match_id, selection = state["match_id"], state["selection"]
+    market_group = market_group_of(selection)
+
+    client = await get_mcp_client()
+    match_info = await client.get_match_info(match_id)
+    odds_history = await client.get_odds_history(match_id, selection, limit=MAX_TICKS)
+    market_ticks = await client.get_market_context_ticks(match_id, market_group, limit=MAX_TICKS)
+    news_items = await client.get_team_news(match_id, limit=MAX_NEWS_ITEMS)
+
+    movement = measure_movement(odds_history)
     moved = f"movement {movement.movement_pct:.1%}" if movement else "no movement data"
-    summary = f"{len(data['odds_history'])} ticks, {len(data['news_items'])} news items, {moved}"
-    return NodeResult(data, summary)
+    return NodeResult(
+        {
+            "match_info": match_info,
+            "odds_history": odds_history,
+            "market_context_ticks": market_ticks,
+            "news_items": news_items,
+        },
+        f"{len(odds_history)} ticks, {len(news_items)} news items, {moved}",
+    )
