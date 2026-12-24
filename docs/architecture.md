@@ -6,6 +6,146 @@
 
 ## LangGraph state machine
 
+The graph takes a match and a selection (for example `1x2_home`) and explains why its odds moved. The code is in `backend/app/agents/`; `run_graph(new_state(...))` runs it.
+
+```text
+                 START
+                   |
+           load_user_context
+                   |
+              data_hunter
+                   |
+     +-------------+--------------+
+     | too little  | quick        | deep
+     v             v              v
+ no_signal   quick_verdict      quant
+     |             |              |
+     |             |         line_analyst
+     |             |              |
+     |             |       [claim_analyst]     only with a user claim
+     |             |              |
+     |             |      [portfolio_risk]     only with a bet
+     |             |              |
+     |             |         risk_manager
+     |             |              |
+     |             |         synthesizer
+     |             |              |
+     +-------------+--------------+
+                   |
+                  END
+```
+
+### Nodes
+
+| Node | Input | Output | LLM |
+| --- | --- | --- | --- |
+| `load_user_context` | `user_id` | `user_profile`; `None` for guests, defaults for unknown users | No |
+| `data_hunter` | `match_id`, `selection` | `match_info`, `odds_history`, `market_context_ticks`, `news_items` | No |
+| `quant` | Match, current odds, `team_form` | `quant_baseline` | No (XGBoost) |
+| `line_analyst` | Odds, news, quant baseline | `movement_analysis` | Deep |
+| `claim_analyst` | `user_claim` | `claim_analysis`; a stub for now | No |
+| `portfolio_risk` | `bet_context` | `portfolio_assessment`; a stub for now | No |
+| `risk_manager` | Quant baseline, movement analysis, best current price | `risk_assessment` | Decision in code, explanation by the deep LLM |
+| `synthesizer` | Everything above | `final_report` | Numbers and citations in code, text by the deep LLM |
+| `quick_verdict` | Odds | `final_report` with `quick_mode_note` | Quick |
+| `no_signal` | Odds, errors | `final_report` | No |
+
+### Routing
+
+| After | Condition, checked in this order | Next |
+| --- | --- | --- |
+| `data_hunter` | Fewer than 2 ticks, or movement below 2% | `no_signal` |
+| | `depth_mode` is `quick` | `quick_verdict` |
+| | Otherwise | `quant` |
+| `line_analyst` | There is a `user_claim` | `claim_analyst` |
+| | There is a `bet_context` | `portfolio_risk` |
+| | Otherwise | `risk_manager` |
+| `claim_analyst` | There is a `bet_context` | `portfolio_risk` |
+| | Otherwise | `risk_manager` |
+
+`MOVEMENT_MIN_TICKS` and `MOVEMENT_NO_SIGNAL_THRESHOLD` set the two limits. A failed query also ends in `no_signal`, because it leaves no ticks.
+
+### Quick and deep mode
+
+| | Quick | Deep |
+| --- | --- | --- |
+| LLM calls | 1, `openai/gpt-oss-20b` | 3, `openai/gpt-oss-120b` |
+| Probability | The market's own, from the odds | The quant model |
+| News, citations, bull and bear case | No | Yes |
+| Verdict | Chosen by the LLM; VALUE needs an expected value above 2% | Chosen by the rules below |
+
+Quick mode compares the market's own probability with its best price, so it will rarely report VALUE.
+
+### How the numbers are computed
+
+- **Movement:** `(max - min) / min` for each bookmaker separately, and the largest one counts. Bookmakers have different margins, so comparing one with another would make a flat line look like a movement.
+- **Best price:** the highest of the bookmakers' latest prices. Older prices are no longer on offer. If the user states their own odds, those are used instead.
+- **Selection probability:** from the quant model for 1X2, and from the odds without the bookmaker margin for Over/Under and BTTS, which the model does not cover. If one of the three 1X2 prices is missing, the odds are used there too.
+- **Expected value:** `(probability * price - 1) * 100`.
+
+`risk_manager` applies the first rule that matches:
+
+| Condition | Recommendation |
+| --- | --- |
+| Type is `none`, or movement confidence below 0.4 | `NO_SIGNAL` |
+| Type is `trap` with confidence above 0.7 | `TRAP_PASS` |
+| Expected value above 2% and confidence above 0.6 | `VALUE` |
+| Expected value within 2% of zero, and not a trap | `WAIT` |
+| Anything else | `TRAP_PASS` |
+
+The LLM only explains the result: its own verdict, confidence, expected value and citations are overwritten.
+
+A VALUE verdict depends on the quant model's probability, and that model [does not beat the odds on average](#results-on-202425). Treat VALUE as "worth a closer look", not as an edge.
+
+### What confidence means
+
+- In `movement_analysis`, it is how sure the LLM is of the movement type.
+- In `risk_assessment` and `final_report`, it is `0.6 * movement confidence + 0.4 * min(1, |expected value| / 5)`, or the LLM's own value in quick mode.
+
+It is never the chance that the bet wins.
+
+### State
+
+| Field | Set by | Content |
+| --- | --- | --- |
+| `match_id`, `selection`, `depth_mode`, `user_id`, `user_claim`, `bet_context` | Caller | The request |
+| `user_profile` | `load_user_context` | Betting preferences |
+| `match_info`, `odds_history`, `market_context_ticks`, `news_items` | `data_hunter` | Rows from Postgres; ticks are oldest first, news newest first |
+| `precedents` | `line_analyst` | Empty until `feat/rag` |
+| `quant_baseline` | `quant` | 1X2 probabilities, `selection_prob`, `favorite`, `is_fallback`, `model_version` |
+| `movement_analysis`, `claim_analysis`, `portfolio_assessment`, `risk_assessment`, `final_report` | The node of that step | Dumps of the models in `schemas.py` |
+| `trace` | Every node | Node, start time, duration, summary and status |
+| `errors` | Any node | One message per failure |
+
+For Over/Under and BTTS, `quant_baseline` holds 0.333 for home, draw and away, which means "not applicable". Only `selection_prob` counts there.
+
+### Errors
+
+A node never raises. It adds a message to `errors`, marks its trace entry as `error` and returns a fallback, so every run ends with a `final_report`:
+
+| Failure | Result |
+| --- | --- |
+| Match not found, or database unreachable | `NO_SIGNAL`, "Upstream error." |
+| `line_analyst` gets no answer | Movement type `none`, which leads to `NO_SIGNAL` |
+| `risk_manager` gets no answer | The computed recommendation without an explanation |
+| `synthesizer` gets no answer | The computed verdict without a narrative |
+
+### Where later branches plug in
+
+- `data_hunter._fetch_from_db` becomes a call to MCP tools in `feat/mcp-server`.
+- `line_analyst._retrieve_precedents` becomes a pgvector search in `feat/rag`.
+- `claim_analyst` and `portfolio_risk` get their logic in phase 5.
+
+### How to run
+
+| Command | What it does |
+| --- | --- |
+| `make run-graph` | Lists 10 matches with their IDs |
+| `make run-graph-deep` / `make run-graph-quick` | Analyzes the home win of the first match |
+| `make run-graph-json` | The same as deep, as JSON |
+
+`python -m scripts.run_graph --help` shows the other options, such as `--claim`, `--bet-odds` and `--stream`.
+
 ## MCP tool server
 
 ## RAG pipeline (pgvector)
@@ -109,7 +249,7 @@ A live run costs one credit per league, region and market: 10 with the defaults,
 
 ## Quant baseline
 
-The quant model gives baseline home, draw and away probabilities for a match, from team form and bookmaker odds. It is an XGBoost classifier trained offline on free data from [football-data.co.uk](https://www.football-data.co.uk/). The LangGraph `quant` node will use its output as a fixed numeric anchor, and the LLM agents will reason on top of it instead of inventing probabilities. That node is not built yet; this section covers the service it will call.
+The quant model gives baseline home, draw and away probabilities for a match, from team form and bookmaker odds. It is an XGBoost classifier trained offline on free data from [football-data.co.uk](https://www.football-data.co.uk/). The LangGraph `quant` node uses its output as a fixed numeric anchor, and the LLM agents reason on top of it instead of inventing probabilities.
 
 | File | Role |
 | --- | --- |
@@ -198,9 +338,9 @@ Calibration uses Platt scaling (scikit-learn's `CalibratedClassifierCV` with `me
 
 ### Team form
 
-Training writes one row per team to `team_form`, with its form after its latest match in the CSVs. Two limits matter to the future `quant` node:
+Training writes one row per team to `team_form`, with its form after its latest match in the CSVs. Two limits matter to the `quant` node:
 
-- Names are spelled as on football-data.co.uk (`Man United`), while The Odds API uses other spellings (`Manchester United`), so a mapping is needed.
+- Names are spelled as on football-data.co.uk (`Man United`), while The Odds API uses other spellings (`Manchester United`), so a mapping is needed. Until then, teams without a match use neutral form.
 - `rest_days` is the gap between the team's two latest matches, not the rest before its next one.
 
 ### How to run

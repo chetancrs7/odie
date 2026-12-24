@@ -1,0 +1,166 @@
+"""Run the agent graph on one match from the terminal.
+
+Usage: python -m scripts.run_graph --list-matches
+       python -m scripts.run_graph --match-id UUID --selection 1x2_home [--depth quick]
+           [--user-id ID] [--claim TEXT] [--bet-odds 1.9 [--bet-stake 10]] [--json] [--stream]
+
+Exits 1 if any node reported an error, even when there still is a report.
+"""
+
+import argparse
+import asyncio
+import io
+import json
+import sys
+from collections.abc import Sequence
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.agents import graph
+from app.agents.state import SELECTIONS, OdyxState, new_state
+from app.db.models import Match
+from app.db.session import SessionFactory
+
+LIST_LIMIT = 10
+JSON_KEYS = ("final_report", "claim_analysis", "portfolio_assessment", "trace", "errors")
+
+
+def list_matches() -> int:
+    """Print the first matches by kickoff, one per line with the ID first."""
+    try:
+        with SessionFactory() as session:
+            matches = session.scalars(
+                select(Match).order_by(Match.kickoff_utc, Match.id).limit(LIST_LIMIT)
+            ).all()
+    except SQLAlchemyError as error:
+        print(f"Could not read matches ({type(error).__name__}).", file=sys.stderr)
+        print("Is Postgres running, and has `make db-migrate` been run?", file=sys.stderr)
+        return 1
+    if not matches:
+        print("There are no matches. Run `make db-seed-fast` first.", file=sys.stderr)
+        return 1
+    for match in matches:
+        kickoff = f"{match.kickoff_utc:%Y-%m-%d %H:%M} UTC"
+        print(f"{match.id} | {match.league} | {match.home_team} vs {match.away_team} | {kickoff}")
+    return 0
+
+
+def format_trace(entry: dict[str, Any]) -> str:
+    """Format one trace entry as a table row."""
+    return (
+        f"{entry['node']:<18} {entry['duration_ms']:>7} ms  {entry['status']:<7} {entry['summary']}"
+    )
+
+
+async def stream_graph(state: OdyxState, out: Any) -> OdyxState:
+    """Run the graph and print each trace entry as soon as its node finishes."""
+    final = state
+    async for mode, chunk in graph.get_graph().astream(state, stream_mode=["updates", "values"]):
+        if mode == "values":
+            final = chunk
+            continue
+        for update in chunk.values():
+            print(format_trace(update["trace"][-1]), file=out, flush=True)
+    return final
+
+
+def print_report(state: OdyxState) -> None:
+    """Print the final report for a human reader."""
+    report = state.get("final_report")
+    if not report:
+        print("No report was produced.")
+        return
+    print(f"\nverdict     {report['verdict']}")
+    print(f"confidence  {report['confidence']:.2f} (certainty of the analysis, not of winning)")
+    print(f"ev_pct      {report['ev_pct']:+.2f}%")
+    print(f"summary     {report['summary']}")
+    if report.get("quick_mode_note"):
+        print(f"note        {report['quick_mode_note']}")
+    print(f"\n{report['narrative']}")
+    for title, key in (
+        ("Bull case", "bull_case"),
+        ("Bear case", "bear_case"),
+        ("Risk notes", "risk_notes"),
+    ):
+        if report[key]:
+            print(f"\n{title}")
+            for item in report[key]:
+                print(f"  - {item}")
+    if report["citations"]:
+        print("\nCitations")
+        for item in report["citations"]:
+            print(f"  [news:{item['index']}] {item['source']}: {item['title']} ({item['url']})")
+
+
+def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Run the agent graph on one match.")
+    parser.add_argument("--list-matches", action="store_true", help="print 10 matches and exit")
+    parser.add_argument("--match-id", help="ID of the match, see --list-matches")
+    parser.add_argument("--selection", choices=SELECTIONS)
+    parser.add_argument("--depth", choices=("deep", "quick"), default="deep")
+    parser.add_argument("--user-id", help="load this user's profile")
+    parser.add_argument("--claim", help="something the user heard about the match")
+    parser.add_argument("--bet-odds", type=float, help="decimal odds of the user's own bet")
+    parser.add_argument("--bet-stake", type=float, help="stake of the user's own bet")
+    parser.add_argument("--json", action="store_true", help="print JSON instead of text")
+    parser.add_argument("--stream", action="store_true", help="print each node as it finishes")
+    args = parser.parse_args(argv)
+    if not args.list_matches and not (args.match_id and args.selection):
+        parser.error("--match-id and --selection are required")
+    if args.bet_odds is not None and args.bet_odds <= 1:
+        parser.error("--bet-odds must be above 1")
+    if args.bet_stake is not None and args.bet_odds is None:
+        parser.error("--bet-stake needs --bet-odds")
+    return args
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        # Windows consoles often default to an encoding that lacks characters LLMs use.
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
+    if args.list_matches:
+        return list_matches()
+
+    bet_context = None
+    if args.bet_odds is not None:
+        bet_context = {
+            "selection": args.selection,
+            "user_odds": args.bet_odds,
+            "stake": args.bet_stake,
+            "bet_type": "single",
+        }
+    state = new_state(
+        match_id=args.match_id,
+        selection=args.selection,
+        depth_mode=args.depth,
+        user_id=args.user_id,
+        user_claim=args.claim,
+        bet_context=bet_context,
+    )
+
+    # With --json, stdout holds nothing but the JSON.
+    trace_out = sys.stderr if args.json else sys.stdout
+    if args.stream:
+        final = asyncio.run(stream_graph(state, trace_out))
+    else:
+        final = asyncio.run(graph.run_graph(state))
+        for entry in final.get("trace", []):
+            print(format_trace(entry), file=trace_out)
+
+    if args.json:
+        print(json.dumps({key: final.get(key) for key in JSON_KEYS}, indent=2, ensure_ascii=False))
+    else:
+        print_report(final)
+
+    errors = final.get("errors", [])
+    for error in errors:
+        print(f"ERROR {error}", file=sys.stderr)
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

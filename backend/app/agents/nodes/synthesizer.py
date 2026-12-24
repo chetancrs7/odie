@@ -1,0 +1,99 @@
+"""Write the final report with the deep LLM."""
+
+from typing import Any
+
+from app.agents import llm
+from app.agents.nodes._base import (
+    NodeResult,
+    cited_indices,
+    describe_error,
+    match_label,
+    movement_text,
+    node,
+    state_movement,
+    to_json,
+)
+from app.agents.prompts import render_prompt
+from app.agents.schemas import FinalReport
+from app.agents.state import OdyxState
+
+DISCLAIMER = "This is analytical output, not betting advice."
+
+NO_ASSESSMENT = {"recommendation": "NO_SIGNAL", "confidence": 0.0, "ev_pct": 0.0}
+
+
+def _citations(state: OdyxState) -> list[dict[str, Any]]:
+    """Look up the news items that the line analyst cited."""
+    news_items = state.get("news_items", [])
+    cited = (state.get("movement_analysis") or {}).get("citations", [])
+    return [
+        {
+            "index": index,
+            "source": news_items[index]["source"],
+            "title": news_items[index]["title"],
+            "url": news_items[index]["url"],
+            "published_at": news_items[index]["published_at_iso"],
+        }
+        for index in cited_indices(cited, news_items)
+    ]
+
+
+def _build_context(state: OdyxState, citations: list[dict[str, Any]]) -> str:
+    sections = {
+        "Match": match_label(state),
+        "Selection": state["selection"],
+        "Movement": movement_text(state_movement(state)),
+        "movement_analysis": to_json(state.get("movement_analysis")),
+        "risk_assessment": to_json(state.get("risk_assessment")),
+        "quant_baseline": to_json(state.get("quant_baseline")),
+        "Cited news": to_json(citations) if citations else "none",
+    }
+    for name in ("claim_analysis", "portfolio_assessment"):
+        if state.get(name):
+            sections[name] = to_json(state.get(name))
+    return "\n\n".join(f"### {title}\n{body}" for title, body in sections.items())
+
+
+UNAVAILABLE = FinalReport(
+    verdict="NO_SIGNAL",
+    confidence=0.0,
+    ev_pct=0.0,
+    summary="The report could not be written.",
+    narrative="Analysis unavailable.",
+).model_dump()
+
+
+@node("synthesizer", fallback={"final_report": UNAVAILABLE})
+async def run(state: OdyxState) -> NodeResult:
+    risk = state.get("risk_assessment") or NO_ASSESSMENT
+    verdict = risk["recommendation"]
+    decided = {"verdict": verdict, "confidence": risk["confidence"], "ev_pct": risk["ev_pct"]}
+    citations = _citations(state)
+    try:
+        report = await llm.ask(
+            llm.get_deep_llm(),
+            FinalReport,
+            render_prompt("synthesizer", _build_context(state, citations)),
+        )
+    except Exception as error:
+        reason = describe_error(error)
+        report = FinalReport(
+            **decided,
+            summary="LLM unavailable for narrative",
+            narrative=f"Analysis unavailable. Deterministic verdict used: {verdict}.",
+        )
+        return NodeResult(
+            {"final_report": report.model_dump()},
+            f"{verdict} without narrative: {reason}",
+            [reason],
+        )
+
+    narrative = report.narrative.rstrip()
+    if not narrative.endswith(DISCLAIMER):
+        narrative = f"{narrative}\n\n{DISCLAIMER}"
+    # Only the words come from the LLM.
+    report = report.model_copy(update={**decided, "narrative": narrative, "citations": citations})
+    return NodeResult(
+        {"final_report": report.model_dump()},
+        f"{verdict} conf={report.confidence:.2f}, narrative {len(narrative.split())} words",
+    )

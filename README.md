@@ -51,6 +51,8 @@ Other commands:
 | `make ingest-all` | Deploys and runs odds ingestion, then copies the ticks to Postgres |
 | `make quant-bootstrap` | Downloads match data, trains the quant model and uploads it |
 | `make eval-quant` | Prints the quant model's metrics |
+| `make run-graph` | Lists matches to analyze |
+| `make run-graph-deep` / `make run-graph-quick` | Analyzes the first match; needs `GROQ_API_KEY` |
 | `make dev-logs` | Follows the container logs |
 | `make dev-down` | Stops the stack and keeps its data |
 | `make clean` | Stops the stack, **deletes its data volumes** and clears tool caches |
@@ -117,7 +119,7 @@ A live run costs 10 of the free plan's 500 monthly credits. The 15-minute schedu
 
 ## Quant model
 
-Odie has a small XGBoost model that estimates home, draw and away probabilities from recent form and bookmaker odds. It is the numeric baseline for the agents, which are not built yet. On the 2024/25 season it scores close to the bookmaker odds but does not beat them; [the results](docs/architecture.md#quant-baseline) are in the architecture notes.
+Odie has a small XGBoost model that estimates home, draw and away probabilities from recent form and bookmaker odds. It is the numeric baseline for the agents. On the 2024/25 season it scores close to the bookmaker odds but does not beat them; [the results](docs/architecture.md#quant-baseline) are in the architecture notes.
 
 With the stack running, the database migrated and Terraform applied (`make dev-up`, `make db-migrate`, `make tf-apply`):
 
@@ -127,6 +129,36 @@ make eval-quant        # print the metrics for 2024/25
 ```
 
 The data comes from [football-data.co.uk](https://www.football-data.co.uk/), which is free and needs no key. The model is saved as JSON, not pickle, in `backend/data/models/` and uploaded to the `odie-models` bucket in LocalStack. Neither the data nor the model is committed. Uploading the model to the Hugging Face Hub for production is future work.
+
+## LangGraph pipeline
+
+Odie analyzes a match with a [LangGraph](https://langchain-ai.github.io/langgraph/) graph. The deep pipeline loads the odds and news, estimates probabilities with the quant model, classifies the movement, decides on a recommendation and writes the report. Quick mode replaces everything after loading with one short LLM call. If there is too little movement to explain, the graph stops early with NO SIGNAL and calls no LLM.
+
+Four prompts in `backend/app/agents/prompts/` drive the LLM steps:
+
+| Prompt | Task |
+| --- | --- |
+| `line_analyst.txt` | Classify the movement as sharp, public, news, trap, reverse or none |
+| `risk_manager.txt` | Explain the recommendation, which is computed in code |
+| `synthesizer.txt` | Write the report with a bull and a bear case |
+| `quick_verdict.txt` | Give a short first opinion in quick mode |
+
+Create a free key at [console.groq.com](https://console.groq.com/keys) and set `GROQ_API_KEY` in `backend/.env`. With Postgres running and seeded (`make dev-up`, `make db-bootstrap`):
+
+```bash
+make run-graph         # list 10 matches
+make run-graph-deep    # full analysis of the first one
+make run-graph-quick   # short version
+```
+
+To pick the match and the selection yourself:
+
+```bash
+cd backend
+uv run python -m scripts.run_graph --match-id <id> --selection 1x2_away --stream
+```
+
+The tests need no key. The `claim_analyst` and `portfolio_risk` steps are placeholders that phase 5 will fill in. [The architecture notes](docs/architecture.md#langgraph-state-machine) describe the nodes, the routing and how the numbers are computed.
 
 ## Services
 
@@ -186,7 +218,7 @@ uv lock
 
 ## Current state
 
-The repo skeleton, local Docker stack, CI, a FastAPI app with health endpoints, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, and a placeholder home page. There are no agents, data endpoints or login yet.
+The repo skeleton, local Docker stack, CI, a FastAPI app with health endpoints, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, and a placeholder home page. There are no data endpoints or login yet.
 
 ## Roadmap
 
