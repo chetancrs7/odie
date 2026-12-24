@@ -485,7 +485,113 @@ Training writes one row per team to `team_form`, with its form after its latest 
 
 ## Request + SSE flow
 
+The API is in `backend/app/api/v1`. Only [`analysis_runner.py`](../backend/app/services/analysis_runner.py) runs the graph.
+
+```mermaid
+flowchart LR
+    A[Token<br/>401] --> B[Body<br/>422] --> C[Match exists<br/>404] --> D[Guardrail<br/>400] --> E[Rate limit<br/>429] --> F[Wait for the lock]
+    F --> G[Start MCP] --> H[Run the graph] --> I[Stop MCP] --> J[Filter the texts] --> K[Save] --> L[JSON or SSE]
+```
+
+The rate limit is checked last, so a request that cannot run does not use up the quota.
+
+### Endpoints
+
+All paths start with `/api/v1`. "Any" means a guest or a signed-in user.
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| GET | `/healthz`, `/readyz` | open | Liveness, and whether the database answers |
+| POST | `/guest-token` | open, limited per IP | New guest token |
+| GET | `/me` | any | Who the caller is |
+| GET | `/matches` | any | Matches with an odds summary; filters `league`, `status`, `from`, `to` |
+| GET | `/matches/{id}` | any | One match with each bookmaker's latest prices |
+| GET | `/matches/{id}/odds` | any | Odds history of a `market`, a `market_group`, or all markets |
+| GET | `/board` | any | The next matches with their latest analysis |
+| POST | `/analyze` | any | Run an analysis, answer with JSON |
+| POST | `/analyze/stream` | any | Run an analysis, answer with events |
+| GET | `/analyses` | any | The caller's analyses |
+| GET | `/analyses/{id}` | owner, or any with `share_token` | One analysis |
+| GET | `/analyses/share/{token}` | open | One analysis by its share link |
+| POST | `/analyses/{id}/share` | signed-in owner | Replace the share link |
+| DELETE | `/analyses/{id}` | signed-in owner | Delete an analysis |
+| POST | `/internal/ingest` | `X-Internal-Token` | Fetch and store current odds |
+
+An odds history of several markets has one summary per market in `summaries`. Its `summary` then holds only the number of ticks, because prices of different markets do not compare.
+
+The board is visible to everyone, so it skips analyses that contain a user's own bet or claim.
+
+### Events
+
+| Event | Data |
+| --- | --- |
+| `started` | `analysis_id`, `match_id`, `selection`, `depth_mode` |
+| `node_started` | `node`, `label` |
+| `node_completed` | `node`, `duration_ms`, `status`, `summary` |
+| `token` | `text`, a few words of the narrative |
+| `final` | `analysis_id`, `share_token`, `verdict`, `confidence`, `ev_pct`, `report`, `trace`, `errors` |
+| `error` | `message`, `retryable` |
+
+- Every stream ends with `final` or `error`. After `SSE_HEARTBEAT_SECONDS` of silence a comment line keeps the connection open.
+- **`token` is not live LLM output.** All prompts ask for structured answers, which Groq cannot stream. The runner sends the finished narrative in pieces, after it was filtered and saved.
+- The stream is a `POST`, because the request has a body and an `Authorization` header. The browser's `EventSource` supports neither, so the frontend needs a client based on `fetch`, such as `fetch-event-source`.
+- If the client leaves, the analysis is cancelled and not saved, but it still counts toward the rate limit.
+
+### Design decisions
+
+- **One analysis at a time.** `ANALYSIS_LOCK` makes the others wait, because the nodes share one MCP client and Groq's rate limit is low. While waiting, a stream sends heartbeats. More throughput needs a queue with workers. The lock only covers one process, so run a single one.
+- **One MCP server per run.** It starts and stops in the same task, as the SDK requires. That adds a few seconds to each run. If it does not start, the run ends in `NO_SIGNAL` and the reason is in `errors`.
+- **The final state** is the output of the `on_chain_end` event without parents, which is the graph's own.
+- **No `Depends(get_db)` on the analysis routes.** FastAPI would keep that database connection open for the whole stream.
+- **The generator does not await the cancelled task.** Starlette cancels a response repeatedly when the client leaves. An `await` would pass that on and interrupt the MCP shutdown, and the lock would never be released.
+- **Pure ASGI middleware**, because Starlette's `BaseHTTPMiddleware` gets in the way of streaming.
+
+### What is saved
+
+`analyses.report_json` has the fields of `FinalReport` at the top level, and `meta` with `trace`, `errors`, `movement`, `quant_baseline`, `risk_assessment`, `portfolio_assessment`, `claim_analysis`, `citation_objects`, `depth_mode`, `guardrail_flags`, `latency_ms` and `is_placeholder`. The user's bet and claim are also saved in `bet_contexts` and `user_claims`. A share link shows all of `report_json`, including the claim.
+
 ## Security (OIDC + guardrails)
+
+### Who is calling
+
+| Token | Checked with | Subject |
+| --- | --- | --- |
+| OIDC access token (RS256) | The provider's public keys | The `sub` claim |
+| Guest token (HS256) | `GUEST_TOKEN_SECRET` | `guest:<uuid>` |
+| None | `DEV_AUTH_BYPASS_USER`, only with `APP_ENV=local` | That user |
+
+- **OIDC.** The keys come from the provider's discovery document and are cached for an hour. An unknown key ID triggers a refresh, at most every 10 seconds. The token must be meant for this app: `OIDC_AUDIENCE` or `OIDC_CLIENT_ID` in `aud`, or the client ID in `azp`, where Keycloak puts it.
+- **Providers.** Keycloak runs locally (`http://localhost:8080/realms/odie`, client `odie-web`). A hosted one such as Auth0 or Zitadel only needs other `OIDC_*` values. The API only checks tokens; the frontend does the sign-in.
+- **Guests** can try the app without an account. Their tokens last 2 hours, and they cannot delete or re-share analyses.
+
+### Rate limits
+
+| Who | Quick, per hour | Deep, per hour | Counted per |
+| --- | --- | --- | --- |
+| Guest | 3 | 1 | token and IP address |
+| Signed-in user | 30 | 20 | user |
+| New guest tokens | 10 | | IP address |
+
+Guests are also counted per IP address, because a new token would otherwise reset the limit. People behind one shared address share it.
+
+- The counts are in memory: a restart clears them, and processes do not share them. More containers need a shared store such as Upstash Redis behind `SlidingWindowLimiter`.
+- The IP address is the first one in `X-Forwarded-For`, which a caller can fake. The limits slow abuse down but do not stop a determined attacker. Before a public launch, check which entry the hosting proxy sets itself and use that one.
+
+### Guardrails
+
+- **Claims** are checked against patterns for prompt injection (`prompt_injection`) and for requests for a certain outcome (`certainty_request`). A match is answered with 400. The patterns are deliberately simple and also block harmless sentences, for example any with "act as".
+- **Reports** have phrases such as "guaranteed win" replaced with "(no outcome is certain)", and the matches are saved in `guardrail_flags`. This includes harmless uses such as "not a sure bet".
+- An LLM classifier is planned; `GUARDRAILS_LLM_CLASSIFIER_ENABLED` has no effect yet.
+
+### Secrets, CORS and errors
+
+- Secrets are in `.env` locally and in the settings of the Hugging Face Space in production. With `APP_ENV=production` the API does not start with the default `GUEST_TOKEN_SECRET` or `INTERNAL_API_TOKEN`.
+- CORS allows `FRONTEND_ORIGINS` and Vercel's preview addresses. That pattern matches every site on `vercel.app`, which is acceptable because the API uses no cookies (`allow_credentials=False`).
+- Errors look like this, except inside a stream. Details of internal errors are only logged, under the `X-Request-ID` of the response.
+
+```json
+{"error": {"code": "rate_limited", "message": "...", "details": {"retry_after_seconds": 3569}}}
+```
 
 ## Observability (Langfuse)
 

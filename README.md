@@ -213,6 +213,46 @@ Answer quality: <!-- REPLACE WITH RESULTS -->
 
 CI checks the citations with a fake LLM. `RUN_RAG_EVAL=1 make backend-test` also grades 3 real answers.
 
+## API
+
+`make backend-dev` starts the API at <http://localhost:8000>. The interactive docs are at [/docs](http://localhost:8000/docs).
+
+Every request needs a token, except health checks, new guest tokens and share links:
+
+- **Guest:** `POST /api/v1/guest-token`, valid for 2 hours. Guests get 3 quick and 1 deep analysis per hour.
+- **Keycloak:** an access token of the client `odie-web`, as the web app will get at sign-in.
+- **Local development:** set `DEV_AUTH_BYPASS_USER=devuser` in `backend/.env` and restart. Requests without a token then act as that user.
+
+```bash
+TOKEN=$(curl -s -X POST localhost:8000/api/v1/guest-token | sed 's/.*"access_token":"\([^"]*\)".*/\1/')
+
+curl -H "Authorization: Bearer $TOKEN" "localhost:8000/api/v1/matches?limit=5"
+
+# Put in the `id` of a match. This runs for a while and answers with JSON.
+curl -X POST localhost:8000/api/v1/analyze \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"match_id": "<id>", "selection": "1x2_home", "depth_mode": "quick"}'
+
+# The same as a stream of events
+curl -N -X POST localhost:8000/api/v1/analyze/stream \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"match_id": "<id>", "selection": "1x2_home", "depth_mode": "deep"}'
+```
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /matches`, `/matches/{id}`, `/matches/{id}/odds` | Matches and odds |
+| `GET /board` | The next matches with their latest analysis |
+| `POST /analyze`, `/analyze/stream` | Run an analysis |
+| `GET /analyses`, `/analyses/{id}`, `/analyses/share/{token}` | Saved analyses |
+| `POST /analyses/{id}/share`, `DELETE /analyses/{id}` | New share link, delete (signed-in owner) |
+| `POST /guest-token`, `GET /me` | Tokens |
+| `POST /internal/ingest` | Fetch odds, for scheduled jobs (`X-Internal-Token`) |
+
+Analyses need `GROQ_API_KEY`; without it, reports have no text from the LLM. Profiles, the watchlist and feedback have no endpoints yet.
+
+The architecture notes describe [the event stream](docs/architecture.md#request--sse-flow) and [security](docs/architecture.md#security-oidc--guardrails).
+
 ## Services
 
 | Service | Address | Credentials |
@@ -239,7 +279,7 @@ The server is Langfuse v2, so the Python SDK is held at v2 as well; newer SDKs n
 
 ### Keycloak
 
-The `odie` realm is imported when the container starts. If it is missing, run `bash scripts/seed-keycloak.sh`, which is safe to run more than once.
+The `odie` realm is imported when the container starts. If it is missing, run `bash scripts/seed-keycloak.sh`, which is safe to run more than once. It leaves an existing realm alone, so after a change to `infra/keycloak/realm-export.json` recreate the container with `docker compose up -d --force-recreate keycloak`.
 
 ### LocalStack
 
@@ -271,7 +311,7 @@ uv lock
 
 ## Current state
 
-The repo skeleton, local Docker stack, CI, a FastAPI app with health endpoints, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, and a placeholder home page. There are no data endpoints or login yet.
+The repo skeleton, local Docker stack, CI, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, the HTTP API with guest access, event streams and saved analyses, and a placeholder home page. The web app does not use the API yet and has no login.
 
 ## Roadmap
 
