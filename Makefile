@@ -13,6 +13,7 @@ ODDS_API_KEY ?= PLACEHOLDER_SET_ME
 	download-data train-quant upload-model eval-quant quant-bootstrap \
 	run-graph run-graph-quick run-graph-deep run-graph-json run-graph-mcp \
 	mcp-run mcp-inspect-list mcp-inspect-call \
+	build-rag-dataset eval-rag eval-rag-llm \
 	ci clean
 
 # --- Local stack ---
@@ -170,6 +171,18 @@ mcp-inspect-call:
 
 # Every deep run reads its data through the MCP server.
 run-graph-mcp: run-graph-deep
+
+# --- Retrieval evals ---
+# Need a database with real embeddings, see README.
+build-rag-dataset:
+	cd backend && uv run python -m scripts.build_rag_eval_dataset
+
+eval-rag:
+	cd backend && uv run python -m scripts.eval_rag
+
+# Also grades the line analyst's answers. Needs GROQ_API_KEY.
+eval-rag-llm:
+	cd backend && uv run python -m scripts.eval_rag --with-llm
 
 # --- Aggregates ---
 ci: backend-lint backend-test frontend-lint frontend-build
