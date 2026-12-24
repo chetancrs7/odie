@@ -83,6 +83,14 @@ class Settings(BaseSettings):
     langgraph_recursion_limit: int = 25
     line_analyst_max_ticks_in_prompt: int = 20
 
+    # MCP server, through which the graph reads its data
+    mcp_server_enabled: bool = True
+    mcp_startup_timeout_seconds: int = 20
+    # Must match how the precedents were seeded: true for `make db-seed-fast`.
+    embedding_fast: bool = True
+    # The line analyst ignores precedents that are less similar than this (0 to 1).
+    precedent_min_similarity: float = 0.3
+
     # Auth (Keycloak OIDC)
     oidc_issuer: str = "http://localhost:8080/realms/odie"
     oidc_audience: str = "odie-web"
