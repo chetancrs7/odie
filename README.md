@@ -49,6 +49,8 @@ Other commands:
 | `make tf-verify` | Checks the AWS resources with `boto3` |
 | `make tf-destroy` | Removes the AWS resources from LocalStack |
 | `make ingest-all` | Deploys and runs odds ingestion, then copies the ticks to Postgres |
+| `make quant-bootstrap` | Downloads match data, trains the quant model and uploads it |
+| `make eval-quant` | Prints the quant model's metrics |
 | `make dev-logs` | Follows the container logs |
 | `make dev-down` | Stops the stack and keeps its data |
 | `make clean` | Stops the stack, **deletes its data volumes** and clears tool caches |
@@ -63,7 +65,7 @@ You need [Terraform](https://developer.hashicorp.com/terraform/install) 1.9 or l
 
 1. `make dev-up` starts Postgres, LocalStack and Keycloak.
 2. `make tf-init && make tf-plan && make tf-apply` creates the resources.
-3. `make tf-verify` checks each resource with `boto3` and prints 10 PASS lines.
+3. `make tf-verify` checks each resource with `boto3` and prints 10 PASS lines, plus one for the [quant model](#quant-model) or SKIP if it is not uploaded yet.
 4. `make tf-destroy` removes them.
 
 The odds API key in LocalStack SSM is the placeholder `PLACEHOLDER_SET_ME`. Terraform never overwrites a later value, so you can set the real key at any time:
@@ -112,6 +114,19 @@ docker exec $(docker compose ps -q localstack) awslocal logs filter-log-events -
 LocalStack stores only about 100 ticks a second, so a first live run with thousands of prices can hit the Lambda's 30-second limit. Ticks stored before that are kept; run it again to add the rest.
 
 A live run costs 10 of the free plan's 500 monthly credits. The 15-minute schedule and `make lambda-invoke` always use synthetic data, so they never spend any.
+
+## Quant model
+
+Odie has a small XGBoost model that estimates home, draw and away probabilities from recent form and bookmaker odds. It is the numeric baseline for the agents, which are not built yet. On the 2024/25 season it scores close to the bookmaker odds but does not beat them; [the results](docs/architecture.md#quant-baseline) are in the architecture notes.
+
+With the stack running, the database migrated and Terraform applied (`make dev-up`, `make db-migrate`, `make tf-apply`):
+
+```bash
+make quant-bootstrap   # download the data, train, upload
+make eval-quant        # print the metrics for 2024/25
+```
+
+The data comes from [football-data.co.uk](https://www.football-data.co.uk/), which is free and needs no key. The model is saved as JSON, not pickle, in `backend/data/models/` and uploaded to the `odie-models` bucket in LocalStack. Neither the data nor the model is committed. Uploading the model to the Hugging Face Hub for production is future work.
 
 ## Services
 
@@ -171,7 +186,7 @@ uv lock
 
 ## Current state
 
-The repo skeleton, local Docker stack, CI, a FastAPI app with health endpoints, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, and a placeholder home page. There are no agents, data endpoints or login yet.
+The repo skeleton, local Docker stack, CI, a FastAPI app with health endpoints, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, and a placeholder home page. There are no agents, data endpoints or login yet.
 
 ## Roadmap
 

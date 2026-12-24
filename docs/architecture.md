@@ -39,7 +39,7 @@ LocalStack covers S3, DynamoDB, IAM, SSM, EventBridge, Lambda and CloudWatch Log
 | `make tf-fmt` / `make tf-validate` | Formats and validates the configuration |
 | `make tf-plan` | Saves a plan to `infra/terraform/tfplan` |
 | `make tf-apply` | Applies the saved plan, or plans and applies afresh |
-| `make tf-verify` | Runs `backend/scripts/verify_aws_resources.py`: 10 checks, including S3 and DynamoDB round trips |
+| `make tf-verify` | Runs `backend/scripts/verify_aws_resources.py`: 11 checks, including S3 and DynamoDB round trips; the model check is skipped until a model is uploaded |
 | `make tf-destroy` | Removes every resource |
 
 The `terraform` CI job runs fmt, init, validate, apply, verify, the handler tests and destroy against a LocalStack service container.
@@ -106,6 +106,111 @@ A live run costs one credit per league, region and market: 10 with the defaults,
 | `make lambda-invoke` | Invokes the Lambda in LocalStack with synthetic data |
 | `make sync-ticks` | Copies ticks from DynamoDB to Postgres |
 | `make ingest-local` | Runs the handler without the Lambda runtime |
+
+## Quant baseline
+
+The quant model gives baseline home, draw and away probabilities for a match, from team form and bookmaker odds. It is an XGBoost classifier trained offline on free data from [football-data.co.uk](https://www.football-data.co.uk/). The LangGraph `quant` node will use its output as a fixed numeric anchor, and the LLM agents will reason on top of it instead of inventing probabilities. That node is not built yet; this section covers the service it will call.
+
+| File | Role |
+| --- | --- |
+| `backend/app/services/quant_features.py` | Feature engineering for training and inference; pure pandas and numpy |
+| `backend/app/services/quant_model.py` | `QuantModel`: load, predict, fall back, upload and download |
+| `backend/scripts/download_football_data.py` | Downloads five leagues for 2023/24 and 2024/25 |
+| `backend/scripts/train_quant.py` | Trains, calibrates, evaluates and saves; fills `team_form` |
+| `backend/scripts/eval_quant.py` | Evaluates a saved model on one season |
+
+### Features
+
+The order below is part of the model contract.
+
+| Feature | Source | Used in training | Used in inference |
+| --- | --- | --- | --- |
+| `home_form_5` | Average points over the last 5 matches | Earlier rows of the CSV | Form dict |
+| `away_form_5` | Same, away team | Earlier rows of the CSV | Form dict |
+| `home_form_5_goals_for` | Average goals scored over the last 5 | Earlier rows of the CSV | Form dict |
+| `home_form_5_goals_against` | Average goals conceded over the last 5 | Earlier rows of the CSV | Form dict |
+| `away_form_5_goals_for` | Same, away team | Earlier rows of the CSV | Form dict |
+| `away_form_5_goals_against` | Same, away team | Earlier rows of the CSV | Form dict |
+| `home_rest_days` | Days since the previous match, at most 14; 7 if there is none | CSV dates | Form dict |
+| `away_rest_days` | Same, away team | CSV dates | Form dict |
+| `implied_home` | `1 / odds`, scaled so that the three sum to 1 | `Avg*`, else `PS*`, else `B365*` | `odds_implied` |
+| `implied_draw` | Same, draw | Same columns | `odds_implied` |
+| `implied_away` | Same, away win | Same columns | `odds_implied` |
+| `implied_overround` | Sum of the raw `1 / odds`, minus 1 | Same columns | `odds_implied` |
+| `home_is_favorite` | 1 if `implied_home` is above `implied_away` | Derived | Derived |
+| `league_code` | EPL 0, La Liga 1, Serie A 2, Bundesliga 3, Ligue 1 4 | File name | Input |
+
+Each match sees only the matches before it, and form restarts every season. A team without earlier matches gets neutral form: 1.5 points, 1.4 scored and 1.3 conceded. A match without odds gets 1/3 for each outcome.
+
+Pass `odds_implied` as raw `1 / odds` values. If they are already normalized, the bookmaker margin is unknown and recorded as 0. The training odds always had a margin of 3.5% to 6%, so the prediction shifts noticeably.
+
+### Training pipeline
+
+```text
+football-data.co.uk CSVs          download_football_data.py
+          |
+          v
+ feature engineering              quant_features.py
+          |
+          v
+ XGBoost, multi:softprob          first 80% of 2023/24
+          |
+          v
+ early stopping, calibration      last 20% of 2023/24
+          |
+          v
+ metrics                          all of 2024/25, used for nothing else
+          |
+          v
+ quant_v1.json + quant_v1.meta.json --> S3 (odie-models), with --upload
+          |
+          v
+ team_form in Postgres            skipped with a warning if unreachable
+```
+
+If the validation season has no results, a random 20% of the training season replaces it.
+
+### Results on 2024/25
+
+| | Log-loss | Brier | Accuracy |
+| --- | --- | --- | --- |
+| Model, calibrated | 0.9810 | 0.5841 | 0.5377 |
+| Model, raw | 0.9864 | 0.5871 | 0.5280 |
+| Bookmaker odds alone | 0.9640 | 0.5731 | 0.5360 |
+
+Lower is better for log-loss and Brier (0 to 2). **The model does not beat the odds it takes as input**, which is normal for closely priced leagues and one season of training data. Treat it as a sanity check: a gap between model and market is not evidence of value on its own. It also almost never picks a draw as the favorite.
+
+### Calibration
+
+Calibration uses Platt scaling (scikit-learn's `CalibratedClassifierCV` with `method="sigmoid"`), one curve per class, after which the three values are scaled to sum to 1. Isotonic regression was worse than no calibration here (log-loss 1.008), because 350 matches are too few for it. The fitted parameters are saved as plain numbers in the metadata.
+
+### Model contract
+
+- `quant_v1.json` is XGBoost's own JSON format, cut to the best round. Its output already is probabilities, so no softmax is applied.
+- `quant_v1.meta.json` holds `version`, `trained_at_iso`, `data_hash`, `hyperparams`, `feature_names`, `feature_order`, `class_labels`, `calibration` and `metrics`. The top-level metrics describe the calibrated output; `raw` and `bookmaker` are listed next to them.
+- Nothing is pickled. The model is rejected if its features or classes differ from what the code expects.
+- The class order is always `["H", "D", "A"]`, as 0, 1 and 2.
+- `predict()` returns a `QuantResult`: three probabilities rounded to 4 decimals, the favorite and its probability, `is_fallback`, `model_version` and the 14 features.
+
+### Fallback
+
+`QuantModel` loads the local files, or the S3 copy if there is no local model. `predict()` never raises. If loading or predicting fails, it returns the normalized odds with `is_fallback=True`, or 45% / 27% / 28% if there are no usable odds. A failed load is not repeated on every call, so call `load()` or restart the process to try again.
+
+### Team form
+
+Training writes one row per team to `team_form`, with its form after its latest match in the CSVs. Two limits matter to the future `quant` node:
+
+- Names are spelled as on football-data.co.uk (`Man United`), while The Odds API uses other spellings (`Manchester United`), so a mapping is needed.
+- `rest_days` is the gap between the team's two latest matches, not the rest before its next one.
+
+### How to run
+
+| Command | What it does |
+| --- | --- |
+| `make quant-bootstrap` | Downloads the data, trains, uploads the model and fills `team_form` |
+| `make eval-quant` | Evaluates the saved model on 2024/25 |
+| `make download-data` | Downloads the CSVs that are missing |
+| `make train-quant` | Trains and uploads; `make upload-model` is the same for now |
 
 ## Request + SSE flow
 

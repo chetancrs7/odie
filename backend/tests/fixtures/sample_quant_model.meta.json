@@ -1,0 +1,214 @@
+{
+  "version": "1",
+  "trained_at_iso": "2026-12-24T19:56:33+00:00",
+  "data_hash": "5fd7b7d3fb0c2f50f509313fa702fb9dd990c355e32a2463af14804b8e73c168",
+  "hyperparams": {
+    "objective": "multi:softprob",
+    "n_estimators": 20,
+    "max_depth": 5,
+    "learning_rate": 0.05,
+    "subsample": 0.8,
+    "colsample_bytree": 0.8,
+    "eval_metric": "mlogloss",
+    "num_class": 3,
+    "random_state": 42,
+    "early_stopping_rounds": 30,
+    "best_iteration": 19
+  },
+  "feature_names": [
+    "home_form_5",
+    "away_form_5",
+    "home_form_5_goals_for",
+    "home_form_5_goals_against",
+    "away_form_5_goals_for",
+    "away_form_5_goals_against",
+    "home_rest_days",
+    "away_rest_days",
+    "implied_home",
+    "implied_draw",
+    "implied_away",
+    "implied_overround",
+    "home_is_favorite",
+    "league_code"
+  ],
+  "feature_order": {
+    "home_form_5": 0,
+    "away_form_5": 1,
+    "home_form_5_goals_for": 2,
+    "home_form_5_goals_against": 3,
+    "away_form_5_goals_for": 4,
+    "away_form_5_goals_against": 5,
+    "home_rest_days": 6,
+    "away_rest_days": 7,
+    "implied_home": 8,
+    "implied_draw": 9,
+    "implied_away": 10,
+    "implied_overround": 11,
+    "home_is_favorite": 12,
+    "league_code": 13
+  },
+  "class_labels": [
+    "H",
+    "D",
+    "A"
+  ],
+  "calibration": {
+    "method": "sigmoid",
+    "formula": "1 / (1 + exp(a * p + b)) per class, then scaled to sum to 1",
+    "classes": {
+      "H": {
+        "a": -2.431800058511432,
+        "b": 1.4275316136320737
+      },
+      "D": {
+        "a": -2.759999156895998,
+        "b": 1.175389010299899
+      },
+      "A": {
+        "a": -5.2518458799964876,
+        "b": 2.2924696926395645
+      }
+    }
+  },
+  "metrics": {
+    "log_loss": 1.092853730463138,
+    "brier": 0.6775246785336906,
+    "accuracy": 0.25,
+    "per_class": {
+      "H": {
+        "precision": 1.0,
+        "recall": 0.3333333333333333,
+        "support": 3
+      },
+      "D": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 1
+      },
+      "A": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      }
+    },
+    "raw": {
+      "log_loss": 1.0959628331380018,
+      "brier": 0.6438697471563797,
+      "accuracy": 0.75,
+      "per_class": {
+        "H": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "support": 3
+        },
+        "D": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 1
+        },
+        "A": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 0
+        }
+      }
+    },
+    "bookmaker": {
+      "log_loss": 0.7064597735443067,
+      "brier": 0.3930177662708994,
+      "accuracy": 0.75,
+      "per_class": {
+        "H": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "support": 3
+        },
+        "D": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 1
+        },
+        "A": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "support": 0
+        }
+      }
+    },
+    "reliability": [
+      {
+        "from": 0.0,
+        "to": 0.1,
+        "count": 0,
+        "predicted": null,
+        "actual": null
+      },
+      {
+        "from": 0.1,
+        "to": 0.2,
+        "count": 0,
+        "predicted": null,
+        "actual": null
+      },
+      {
+        "from": 0.2,
+        "to": 0.3,
+        "count": 0,
+        "predicted": null,
+        "actual": null
+      },
+      {
+        "from": 0.3,
+        "to": 0.4,
+        "count": 3,
+        "predicted": 0.39017019529097524,
+        "actual": 0.3333333333333333
+      },
+      {
+        "from": 0.4,
+        "to": 0.5,
+        "count": 0,
+        "predicted": null,
+        "actual": null
+      },
+      {
+        "from": 0.5,
+        "to": 0.6,
+        "count": 1,
+        "predicted": 0.5509043197579195,
+        "actual": 0.0
+      },
+      {
+        "from": 0.6,
+        "to": 0.7,
+        "count": 0,
+        "predicted": null,
+        "actual": null
+      },
+      {
+        "from": 0.7,
+        "to": 0.8,
+        "count": 0,
+        "predicted": null,
+        "actual": null
+      },
+      {
+        "from": 0.8,
+        "to": 0.9,
+        "count": 0,
+        "predicted": null,
+        "actual": null
+      },
+      {
+        "from": 0.9,
+        "to": 1.0,
+        "count": 0,
+        "predicted": null,
+        "actual": null
+      }
+    ],
+    "n_train": 13,
+    "n_calibration": 3,
+    "n_val": 4
+  }
+}

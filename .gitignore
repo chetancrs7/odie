@@ -55,3 +55,7 @@ Thumbs.db
 # --- IDE ---
 .idea/
 .vscode/
+
+# --- Quant model data and artifacts (rebuilt by `make quant-bootstrap`) ---
+/backend/data/football-data/
+/backend/data/models/

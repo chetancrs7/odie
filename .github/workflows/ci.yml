@@ -56,6 +56,8 @@ jobs:
         env:
           # Fail instead of skipping if the database is unreachable.
           RUN_DB_TESTS: "1"
+          # Stops the football data script from downloading anything.
+          QUANT_SKIP_NETWORK: "1"
 
   frontend:
     runs-on: ubuntu-latest

@@ -37,6 +37,7 @@ EXPECTED_TABLES = {
     "user_estimates",
     "feedback",
     "notifications",
+    "team_form",
 }
 
 

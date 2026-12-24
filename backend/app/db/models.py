@@ -311,6 +311,24 @@ class Notification(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class TeamForm(Base):
+    """A team's recent results, written by the training script for the quant model."""
+
+    __tablename__ = "team_form"
+    __table_args__ = (Index("ix_team_form_league_code_team_name", "league_code", "team_name"),)
+
+    # Spelled as on football-data.co.uk, e.g. "Man United"
+    team_name: Mapped[str] = mapped_column(String(128), primary_key=True)
+    # See LEAGUE_CODES in app/services/quant_features.py
+    league_code: Mapped[int] = mapped_column(Integer)
+    last_5_points_avg: Mapped[Decimal] = mapped_column(Numeric(4, 3))
+    goals_for_5_avg: Mapped[Decimal] = mapped_column(Numeric(4, 3))
+    goals_against_5_avg: Mapped[Decimal] = mapped_column(Numeric(4, 3))
+    # Days between the team's two most recent matches, at most 14
+    rest_days: Mapped[int] = mapped_column(Integer, server_default="7")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 ALL_MODELS: list[type[Base]] = [
     Match,
     OddsTick,
@@ -324,4 +342,5 @@ ALL_MODELS: list[type[Base]] = [
     UserEstimate,
     Feedback,
     Notification,
+    TeamForm,
 ]

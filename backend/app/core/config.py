@@ -58,6 +58,13 @@ class Settings(BaseSettings):
     odds_synthetic_match_count: int = 3
     odds_ttl_days: int = 30
 
+    # Quant model. The local paths are relative to backend/.
+    quant_model_local_path: str = "data/models/quant_v1.json"
+    quant_model_metadata_local_path: str = "data/models/quant_v1.meta.json"
+    quant_model_s3_bucket: str = "odie-models"
+    quant_model_s3_key: str = "models/quant_v1.json"
+    quant_model_metadata_s3_key: str = "models/quant_v1.meta.json"
+
     # Auth (Keycloak OIDC)
     oidc_issuer: str = "http://localhost:8080/realms/odie"
     oidc_audience: str = "odie-web"
