@@ -65,6 +65,13 @@ class OddsTick(Base):
 
     __tablename__ = "odds_ticks"
     __table_args__ = (
+        UniqueConstraint(
+            "match_id",
+            "market",
+            "bookmaker",
+            "timestamp",
+            name="uq_odds_ticks_match_market_bookmaker_ts",
+        ),
         Index("ix_odds_ticks_match_market_timestamp", "match_id", "market", "timestamp"),
         Index(
             "ix_odds_ticks_bookmaker_match_market_timestamp",
