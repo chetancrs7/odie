@@ -87,8 +87,11 @@ jobs:
         ports:
           - 4566:4566
         env:
-          SERVICES: s3,dynamodb,iam,ssm,events,logs,sts
+          SERVICES: s3,dynamodb,iam,ssm,events,logs,sts,lambda
           DEBUG: 1
+        volumes:
+          # LocalStack cannot create Lambda functions without Docker.
+          - /var/run/docker.sock:/var/run/docker.sock
         options: >-
           --health-cmd="curl -sf http://localhost:4566/_localstack/health || exit 1"
           --health-interval=10s
@@ -132,6 +135,19 @@ jobs:
           AWS_DEFAULT_REGION: us-east-1
           APP_ENV: local
         run: uv run python -m scripts.verify_aws_resources
+      # Calls the handler directly rather than through the Lambda runtime.
+      - name: Run AWS-marked ingest tests against LocalStack
+        working-directory: backend
+        env:
+          AWS_ENDPOINT_URL: http://localhost:4566
+          AWS_ACCESS_KEY_ID: test
+          AWS_SECRET_ACCESS_KEY: test
+          AWS_DEFAULT_REGION: us-east-1
+          APP_ENV: local
+          # Fail instead of skipping if LocalStack is unreachable.
+          RUN_AWS_TESTS: "1"
+          ODDS_TABLE_NAME: odie-odds-ticks
+        run: uv run pytest tests/test_lambda_handler.py -v
       - name: Terraform destroy (verify cleanup works)
         if: always()
         working-directory: infra/terraform
