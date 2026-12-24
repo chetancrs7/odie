@@ -6,4 +6,4 @@ resource "aws_cloudwatch_event_rule" "fetch_odds" {
   tags = local.tags
 }
 
-# Target (Lambda ARN) is attached in feat/ingestion
+# The target (the Lambda) and its invoke permission are in lambda.tf.

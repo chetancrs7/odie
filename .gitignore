@@ -36,6 +36,7 @@ override.tf.json
 *_override.tf.json
 .terraformrc
 terraform.rc
+infra/terraform/build/
 
 # --- Jupyter ---
 .ipynb_checkpoints/

@@ -52,3 +52,18 @@ output "odds_table_gsi_name" {
   description = "Name of the market/time GSI on the odds ticks table."
   value       = "market_time_idx"
 }
+
+output "lambda_function_name" {
+  description = "Name of the ingestion Lambda."
+  value       = aws_lambda_function.fetch_odds.function_name
+}
+
+output "lambda_function_arn" {
+  description = "ARN of the ingestion Lambda."
+  value       = aws_lambda_function.fetch_odds.arn
+}
+
+output "lambda_source_hash" {
+  description = "Hash of the Lambda zip; changes when the code changes."
+  value       = data.archive_file.fetch_odds.output_base64sha256
+}

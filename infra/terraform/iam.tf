@@ -1,4 +1,4 @@
-# Execution role for the odds ingestion Lambda (deployed in feat/ingestion).
+# Execution role for the odds ingestion Lambda (lambda.tf).
 resource "aws_iam_role" "lambda_ingest" {
   name = "${var.project_name}-lambda-ingest-role"
 
@@ -33,6 +33,16 @@ resource "aws_iam_role_policy" "lambda_ingest" {
           "dynamodb:BatchWriteItem",
         ]
         Resource = aws_dynamodb_table.odds_ticks.arn
+      },
+      {
+        # Finds the latest stored price, so that unchanged prices are skipped.
+        Sid    = "QueryOddsTicks"
+        Effect = "Allow"
+        Action = "dynamodb:Query"
+        Resource = [
+          aws_dynamodb_table.odds_ticks.arn,
+          "${aws_dynamodb_table.odds_ticks.arn}/index/market_time_idx",
+        ]
       },
       {
         Sid      = "ReadModels"
