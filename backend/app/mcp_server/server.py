@@ -6,12 +6,14 @@ With the stdio transport, stdout belongs to the protocol: print to stderr only.
 
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
 
 from app.agents.state import MARKET_GROUPS
 from app.core.config import get_settings
@@ -19,8 +21,12 @@ from app.db.models import Match, NewsItem, OddsTick, Precedent, TeamForm
 from app.db.session import SessionLocal
 from app.services.embeddings import embed_text
 
-# Real embeddings of related texts score far above this, and unrelated hashes around it.
-LOW_SIMILARITY = 0.1
+NEWS_BODY_CHARS = 500
+
+# The same text embedded twice in the same mode gives almost exactly 1.
+CANARY_MIN_SIMILARITY = 0.99
+_canary_checked = False
+_canary_warned = False
 
 mcp = FastMCP(
     "odie-mcp",
@@ -37,6 +43,15 @@ def _parse_match_id(match_id: str) -> UUID:
         return UUID(match_id)
     except ValueError as error:
         raise InvalidRequestError(f"invalid match_id: {match_id}") from error
+
+
+def _parse_time(value: str) -> datetime:
+    """Parse an ISO 8601 time. Without a time zone it is taken as UTC."""
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as error:
+        raise InvalidRequestError(f"invalid since_iso: {value}") from error
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def _latest_ticks(match_id: str, markets: Sequence[str], limit: int) -> list[dict[str, Any]]:
@@ -145,11 +160,53 @@ def get_team_form(team_name: str, league_code: int) -> dict[str, Any]:
         }
 
 
+def _check_embedding_mode(session: Session) -> None:
+    """Warn if stored embeddings were made in another mode than EMBEDDING_FAST.
+
+    Embeds one stored summary again and compares the two vectors. Runs once per process.
+    """
+    global _canary_checked, _canary_warned
+    if _canary_checked:
+        return
+    _canary_checked = True
+    canary = session.scalars(
+        select(Precedent).where(Precedent.embedding.isnot(None)).order_by(Precedent.id).limit(1)
+    ).first()
+    if canary is None:
+        return
+    fresh = embed_text(canary.summary, fast=get_settings().embedding_fast)
+    distance = session.scalar(
+        select(Precedent.embedding.cosine_distance(fresh)).where(Precedent.id == canary.id)
+    )
+    similarity = 1.0 - float(distance or 0.0)
+    if similarity < CANARY_MIN_SIMILARITY and not _canary_warned:
+        _canary_warned = True
+        sys.stderr.write(
+            f"WARN: embedding mode mismatch — canary similarity {similarity:.3f}. "
+            "Check EMBEDDING_FAST vs seed mode.\n"
+        )
+
+
+def _search_all_rows(session: Session) -> None:
+    """Let filtered searches go on until they have enough rows.
+
+    By default the vector index stops after about 40 rows, before the filters are applied.
+    """
+    session.execute(text("SET LOCAL hnsw.iterative_scan = strict_order"))
+
+
 @mcp.tool()
 def search_precedents(
-    query: str, k: int = 5, movement_type: str | None = None, league: str | None = None
+    query: str,
+    k: int = 5,
+    movement_type: str | None = None,
+    league: str | None = None,
+    keyword: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Return the k past line movements whose descriptions are most similar to the query."""
+    """Return the k past line movements whose descriptions are most similar to the query.
+
+    With a keyword, up to half of the results are the best ones that contain it.
+    """
     if not query.strip():
         return []
     vector = embed_text(query, fast=get_settings().embedding_fast)
@@ -159,10 +216,19 @@ def search_precedents(
         statement = statement.where(Precedent.movement_type == movement_type)
     if league is not None:
         statement = statement.where(Precedent.league == league)
+    statement = statement.order_by(distance)
 
     with SessionLocal() as session:
-        rows = session.execute(statement.order_by(distance).limit(k)).all()
-        results = [
+        _check_embedding_mode(session)
+        _search_all_rows(session)
+        rows = list(session.execute(statement.limit(k)))
+        if keyword:
+            contains = Precedent.summary.icontains(keyword, autoescape=True)
+            matches = list(session.execute(statement.where(contains).limit(max(1, k // 2))))
+            # Matches first, so that they are kept. They have their real distance.
+            unique = {row[0].id: row for row in [*matches, *rows]}
+            rows = sorted(list(unique.values())[:k], key=lambda row: row[1])
+        return [
             {
                 "id": precedent.id,
                 "match_id": str(precedent.match_id) if precedent.match_id else None,
@@ -174,12 +240,53 @@ def search_precedents(
             }
             for precedent, row_distance in rows
         ]
-    if results and (best := results[0]["similarity"]) < LOW_SIMILARITY:
-        sys.stderr.write(
-            f"WARN: low max similarity {best:.3f} — embedding mode mismatch? "
-            "check settings.embedding_fast\n"
+
+
+@mcp.tool()
+def search_news(
+    query: str,
+    k: int = 5,
+    match_id: str | None = None,
+    league: str | None = None,
+    since_iso: str | None = None,
+    exclude_match_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """Return the k news stories most similar to the query, from all matches by default."""
+    if not query.strip():
+        return []
+    vector = embed_text(query, fast=get_settings().embedding_fast)
+    distance = NewsItem.embedding.cosine_distance(vector)
+    statement = select(NewsItem, distance).where(NewsItem.embedding.isnot(None))
+    if match_id is not None:
+        statement = statement.where(NewsItem.match_id == _parse_match_id(match_id))
+    if league is not None:
+        # Leaves out news without a match, whose league is unknown.
+        statement = statement.join(Match, NewsItem.match_id == Match.id).where(
+            Match.league == league
         )
-    return results
+    if since_iso is not None:
+        statement = statement.where(NewsItem.published_at >= _parse_time(since_iso))
+    if exclude_match_id is not None:
+        # Unlike `!=`, this keeps news without a match.
+        statement = statement.where(
+            NewsItem.match_id.is_distinct_from(_parse_match_id(exclude_match_id))
+        )
+
+    with SessionLocal() as session:
+        _search_all_rows(session)
+        return [
+            {
+                "id": item.id,
+                "match_id": str(item.match_id) if item.match_id else None,
+                "source": item.source,
+                "title": item.title,
+                "body": item.body[:NEWS_BODY_CHARS],
+                "url": item.url,
+                "published_at_iso": item.published_at.isoformat(),
+                "similarity": round(1.0 - float(row_distance), 4),
+            }
+            for item, row_distance in session.execute(statement.order_by(distance).limit(k))
+        ]
 
 
 if __name__ == "__main__":
