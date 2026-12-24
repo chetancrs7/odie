@@ -48,6 +48,7 @@ Other commands:
 | `make tf-plan` / `make tf-apply` | Plans or creates the AWS resources in LocalStack |
 | `make tf-verify` | Checks the AWS resources with `boto3` |
 | `make tf-destroy` | Removes the AWS resources from LocalStack |
+| `make ingest-all` | Deploys and runs odds ingestion, then copies the ticks to Postgres |
 | `make dev-logs` | Follows the container logs |
 | `make dev-down` | Stops the stack and keeps its data |
 | `make clean` | Stops the stack, **deletes its data volumes** and clears tool caches |
@@ -56,13 +57,13 @@ If `make dev-up` reports `port is already allocated`, another program is using o
 
 ## AWS simulation (LocalStack + Terraform)
 
-Odie's AWS pieces run on LocalStack, so the project uses real Terraform, IAM policies and `boto3` code without an AWS account or any cost. Terraform in `infra/terraform/` creates an S3 bucket for model artifacts, a DynamoDB table for odds ticks, an IAM role for the ingestion Lambda, an SSM parameter for the odds API key, a CloudWatch log group and an EventBridge schedule. The Lambda itself arrives in `feat/ingestion`.
+Odie's AWS pieces run on LocalStack, so the project uses real Terraform, IAM policies and `boto3` code without an AWS account or any cost. Terraform in `infra/terraform/` creates an S3 bucket for model artifacts, a DynamoDB table for odds ticks, an IAM role for the ingestion Lambda, an SSM parameter for the odds API key, a CloudWatch log group, and the ingestion Lambda with its EventBridge schedule.
 
 You need [Terraform](https://developer.hashicorp.com/terraform/install) 1.9 or later (`winget install Hashicorp.Terraform` on Windows).
 
 1. `make dev-up` starts Postgres, LocalStack and Keycloak.
 2. `make tf-init && make tf-plan && make tf-apply` creates the resources.
-3. `make tf-verify` checks each resource with `boto3` and prints 8 PASS lines.
+3. `make tf-verify` checks each resource with `boto3` and prints 10 PASS lines.
 4. `make tf-destroy` removes them.
 
 The odds API key in LocalStack SSM is the placeholder `PLACEHOLDER_SET_ME`. Terraform never overwrites a later value, so you can set the real key at any time:
@@ -75,7 +76,42 @@ Without the AWS CLI, run the same command inside the container as `docker exec o
 
 LocalStack loses its resources when the container restarts, while the Terraform state in `infra/terraform/` remembers them. Run `make tf-apply` again and Terraform recreates whatever is missing.
 
-The `terraform` CI job runs the whole cycle on every push and pull request: fmt, init, validate, apply against a LocalStack service container, the verification script, then destroy.
+The `terraform` CI job runs the whole cycle on every push and pull request: fmt, init, validate, apply against a LocalStack service container, the verification script, the ingestion handler tests, then destroy.
+
+## Odds ingestion
+
+Odds are fetched along two paths that share the same code. Locally, a Lambda in LocalStack stores price changes in DynamoDB, and a script copies them to Postgres. In production, `ingest_to_postgres` will write straight to Postgres; the job that schedules it is not built yet.
+
+With the stack running and the database migrated (`make dev-up`, `make db-migrate`, `make tf-init`):
+
+```bash
+make ingest-all      # everything below in one go
+
+make tf-apply        # deploy the Lambda
+make lambda-invoke   # run it; prints a JSON summary
+make sync-ticks      # copy the ticks to Postgres
+```
+
+The first `make lambda-invoke` can take longer while Docker pulls the Lambda image. `make ingest-local` runs the same code without the Lambda runtime.
+
+You don't need an API key: without one, ingestion generates synthetic matches that stay the same all day, so a second run writes nothing new. To use real odds from [The Odds API](https://the-odds-api.com), store a key in LocalStack and invoke the Lambda without `force_synthetic`:
+
+```bash
+docker exec $(docker compose ps -q localstack) awslocal ssm put-parameter --name /odie/local/odds_api_key --value "REAL_KEY" --type SecureString --overwrite
+docker exec $(docker compose ps -q localstack) awslocal lambda invoke --function-name odie-fetch-odds /dev/stdout
+```
+
+On Windows, run `export MSYS_NO_PATHCONV=1` in Git Bash first, or it rewrites `/odie/...` into a Windows path.
+
+To see the summary that each run logs:
+
+```bash
+docker exec $(docker compose ps -q localstack) awslocal logs filter-log-events --log-group-name /aws/lambda/odie-fetch-odds --filter-pattern mode --query 'events[].message' --output text
+```
+
+LocalStack stores only about 100 ticks a second, so a first live run with thousands of prices can hit the Lambda's 30-second limit. Ticks stored before that are kept; run it again to add the rest.
+
+A live run costs 10 of the free plan's 500 monthly credits. The 15-minute schedule and `make lambda-invoke` always use synthetic data, so they never spend any.
 
 ## Services
 
@@ -135,7 +171,7 @@ uv lock
 
 ## Current state
 
-The repo skeleton, local Docker stack, CI, a FastAPI app with health endpoints, the full database schema with sample data, the AWS resources in LocalStack via Terraform, and a placeholder home page. There are no agents, data endpoints, Lambda functions or login yet.
+The repo skeleton, local Docker stack, CI, a FastAPI app with health endpoints, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, and a placeholder home page. There are no agents, data endpoints or login yet.
 
 ## Roadmap
 
