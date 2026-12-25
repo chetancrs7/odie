@@ -14,6 +14,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any
 
+from app.agents.observability.tracing import mcp_span
 from app.core.config import get_settings
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -95,6 +96,17 @@ class OdyxMCPClient:
 
     async def call_tool(self, name: str, **arguments: Any) -> Any:
         """Call a tool and return its result. Raises RuntimeError if the tool fails."""
+        with mcp_span(name, {"args": arguments}) as span:
+            try:
+                result = await self._call_tool(name, arguments)
+            except Exception as error:
+                span.update(level="ERROR", status_message=str(error)[:500])
+                raise
+            # Only the size: the nodes' spans hold the data already.
+            span.update(output={"ok": True, "n_chars": len(str(result))})
+            return result
+
+    async def _call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
         result = await self._entered_session().call_tool(name, arguments=arguments)
         texts = [item.text for item in result.content if hasattr(item, "text")]
         if result.is_error:

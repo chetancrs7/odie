@@ -12,6 +12,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.agents.observability.tracing import score_analysis
 from app.api.v1.schemas import FeedbackIn
 from app.core.errors import not_found
 from app.db.models import Analysis, Feedback
@@ -49,6 +50,17 @@ def _normalized_note(payload: FeedbackIn) -> str | None:
     return (payload.note or "").strip() or None
 
 
+def _emit_langfuse_scores(user_id: str, analysis_id: UUID, payload: FeedbackIn) -> None:
+    """Add the answers to the analysis's trace. Changed answers replace the earlier scores.
+
+    Never raises and does not wait: the scores are sent in the background.
+    """
+    for name in ("useful", "verdict_right"):
+        answer = getattr(payload, name)
+        value = None if answer is None else float(answer)
+        score_analysis(str(analysis_id), name, value, source=user_id)
+
+
 def upsert_feedback(
     db: Session, user_id: str, analysis_id: UUID, payload: FeedbackIn
 ) -> dict[str, Any]:
@@ -75,6 +87,7 @@ def upsert_feedback(
         execution_options={"populate_existing": True},
     ).one()
     db.commit()
+    _emit_langfuse_scores(user_id, analysis_id, payload)
     return feedback_to_dict(row)
 
 
