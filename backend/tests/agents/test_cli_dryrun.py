@@ -1,6 +1,7 @@
 """Tests for the command line runner, with the graph replaced."""
 
 import json
+from typing import Any
 
 import pytest
 
@@ -56,7 +57,7 @@ def received(monkeypatch: pytest.MonkeyPatch) -> list[OdyxState]:
     """Replace the graph, and return the states that it is given."""
     states: list[OdyxState] = []
 
-    async def fake_run_graph(state: OdyxState) -> OdyxState:
+    async def fake_run_graph(state: OdyxState, **_: Any) -> OdyxState:
         states.append(state)
         return {**state, "final_report": REPORT, "trace": TRACE}  # type: ignore[typeddict-item]
 
@@ -85,6 +86,35 @@ def test_text_output(received: list[OdyxState], capsys: pytest.CaptureFixture[st
         assert text in output
 
 
+def test_usage_line_keeps_the_json_clean(
+    received: list[OdyxState], capsys: pytest.CaptureFixture[str]
+) -> None:
+    cli.main([*ARGS, "--json"])
+    captured = capsys.readouterr()
+    json.loads(captured.out)
+    line = "[usage] input_tokens=0 output_tokens=0 cost_usd_est=$0.000000 calls=0"
+    assert f"{line} langfuse_trace_id=disabled" in captured.err
+
+
+@pytest.mark.parametrize(("flags", "enabled"), [([], True), (["--no-langfuse"], False)])
+def test_no_langfuse_flag(
+    received: list[OdyxState], monkeypatch: pytest.MonkeyPatch, flags: list[str], enabled: bool
+) -> None:
+    settings = get_settings()
+    # Without keys, so nothing is traced.
+    monkeypatch.setattr(settings, "langfuse_enabled", True)
+    cli.main([*ARGS, *flags])
+    assert settings.langfuse_enabled is enabled
+
+
+def test_langfuse_flag_without_keys_warns(
+    received: list[OdyxState], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(get_settings(), "langfuse_enabled", False)
+    assert cli.main([*ARGS, "--langfuse"]) == 0
+    assert "Langfuse is off" in capsys.readouterr().err
+
+
 def test_options_reach_the_graph(received: list[OdyxState]) -> None:
     options = ["--depth", "quick", "--claim", "striker out", "--bet-odds", "1.9"]
     cli.main([*ARGS, *options, "--bet-stake", "10", "--json"])
@@ -102,7 +132,7 @@ def test_options_reach_the_graph(received: list[OdyxState]) -> None:
 def test_errors_give_exit_code_1(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    async def failing(state: OdyxState) -> OdyxState:
+    async def failing(state: OdyxState, **_: Any) -> OdyxState:
         return {**state, "final_report": REPORT, "errors": ["quant: broken"]}  # type: ignore[typeddict-item]
 
     monkeypatch.setattr(graph, "run_graph", failing)

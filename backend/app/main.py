@@ -1,8 +1,12 @@
 """FastAPI application entrypoint."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.agents.observability.langfuse_client import init_langfuse, shutdown_langfuse
 from app.api.v1.router import api_router
 from app.core.config import (
     DEFAULT_GUEST_TOKEN_SECRET,
@@ -58,6 +62,16 @@ def _allowed_origins(settings: Settings) -> list[str]:
     return list(dict.fromkeys(origin.strip() for origin in origins if origin.strip()))
 
 
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    init_langfuse()
+    try:
+        yield
+    finally:
+        # Sends the last traces.
+        shutdown_langfuse()
+
+
 def create_app() -> FastAPI:
     """Build the API. Raises RuntimeError if the settings are not safe for production."""
     settings = get_settings()
@@ -65,7 +79,11 @@ def create_app() -> FastAPI:
     _validate_production_settings(settings)
 
     app = FastAPI(
-        title="Odie API", version="0.2.0", description=DESCRIPTION, openapi_tags=OPENAPI_TAGS
+        title="Odie API",
+        version="0.2.0",
+        description=DESCRIPTION,
+        openapi_tags=OPENAPI_TAGS,
+        lifespan=_lifespan,
     )
     app.add_middleware(RequestContextMiddleware)
     # Added last and so outermost: error responses need the CORS headers as well.

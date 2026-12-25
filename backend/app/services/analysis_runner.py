@@ -13,10 +13,18 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.agents.graph import get_graph
 from app.agents.nodes._base import describe_error
+from app.agents.observability.langfuse_client import is_enabled as langfuse_is_enabled
+from app.agents.observability.tracing import (
+    analysis_trace,
+    build_analysis_metadata,
+    create_callback_handler,
+)
+from app.agents.observability.usage import UsageCollector
 from app.agents.state import OdyxState, new_state
 from app.api.v1.schemas import AnalyzeRequest
 from app.core.auth import Principal
 from app.core.config import get_settings
+from app.core.context import reset_analysis_id, set_analysis_id
 from app.core.guardrails import sanitize_fields, sanitize_report
 from app.core.logging import get_logger
 from app.db.models import Analysis, BetContext, UserClaim, UserEstimate
@@ -24,6 +32,8 @@ from app.db.session import SessionLocal
 from app.mcp_server.client import close_mcp_client, init_mcp_client
 
 logger = get_logger(__name__)
+# One line per analysis, with its result, latency, tokens and cost
+analysis_logger = get_logger("odie.analysis")
 
 # One analysis at a time. The nodes share one MCP client, and parallel runs would soon meet
 # the rate limit of the LLM provider. Other requests wait here. More throughput needs a queue
@@ -160,12 +170,15 @@ def split_narrative(text: str) -> list[str]:
     ]
 
 
-async def _run_graph(state: OdyxState, analysis_id: str, emit: Emit | None) -> dict[str, Any]:
+async def _run_graph(
+    state: OdyxState, analysis_id: str, emit: Emit | None, callbacks: list[Any]
+) -> dict[str, Any]:
+    config = {"callbacks": callbacks}
     if emit is None:
-        final_state: dict[str, Any] | None = await get_graph().ainvoke(state)
+        final_state: dict[str, Any] | None = await get_graph().ainvoke(state, config=config)
     else:
         mapper = EventMapper(analysis_id)
-        async for ev in get_graph().astream_events(state, version="v2"):
+        async for ev in get_graph().astream_events(state, version="v2", config=config):
             for name, data in mapper.handle(ev):
                 await emit(name, data)
         final_state = mapper.final_state
@@ -175,7 +188,11 @@ async def _run_graph(state: OdyxState, analysis_id: str, emit: Emit | None) -> d
 
 
 async def _run_with_mcp(
-    state: OdyxState, analysis_id: str, emit: Emit | None, errors: list[str]
+    state: OdyxState,
+    analysis_id: str,
+    emit: Emit | None,
+    errors: list[str],
+    callbacks: list[Any],
 ) -> dict[str, Any]:
     """Run the graph with its own MCP server, which starts and stops in this task."""
     started = False
@@ -188,7 +205,7 @@ async def _run_with_mcp(
             logger.exception("MCP server did not start")
             errors.append(f"mcp init failed: {describe_error(error)}")
     try:
-        return await _run_graph(state, analysis_id, emit)
+        return await _run_graph(state, analysis_id, emit, callbacks)
     finally:
         if started:
             try:
@@ -228,6 +245,7 @@ def _persist_analysis(
     result: AnalysisResult,
     report_json: dict[str, Any],
     claim_analysis: dict[str, Any],
+    token_cost: float,
 ) -> None:
     """Save the analysis with the user's bet, claim and estimate. Raises AnalysisRunError."""
     analysis_id = UUID(result.analysis_id)
@@ -246,7 +264,9 @@ def _persist_analysis(
                     ev_pct=Decimal(str(round(ev_pct, 2))),
                     report_json=report_json,
                     latency_ms=result.latency_ms,
-                    token_cost=None,
+                    # NULL if nothing was counted. The column keeps 4 decimals; the exact
+                    # number is in report_json.meta.usage.
+                    token_cost=Decimal(str(round(token_cost, 6))) if token_cost > 0 else None,
                     share_token=result.share_token,
                 )
             )
@@ -304,6 +324,17 @@ async def run_analysis(
     `final` event. Raises AnalysisRunError if there is no output or it cannot be saved.
     """
     analysis_id = str(uuid4())
+    # For the logs
+    token = set_analysis_id(analysis_id)
+    try:
+        return await _run_analysis(analysis_id, principal, payload, emit)
+    finally:
+        reset_analysis_id(token)
+
+
+async def _run_analysis(
+    analysis_id: str, principal: Principal, payload: AnalyzeRequest, emit: Emit | None
+) -> AnalysisResult:
     state = new_state(
         match_id=str(payload.match_id),
         selection=payload.selection,
@@ -328,18 +359,30 @@ async def run_analysis(
         )
 
     errors: list[str] = []
+    usage_collector = UsageCollector()
     async with ANALYSIS_LOCK:
-        # Started here, so that the latency does not include waiting for other analyses.
-        started = time.perf_counter()
-        final_state = await _run_with_mcp(state, analysis_id, emit, errors)
-        latency_ms = int((time.perf_counter() - started) * 1000)
-    errors = [*final_state.get("errors", []), *errors]
+        with analysis_trace(analysis_id, metadata=build_analysis_metadata(state)) as trace:
+            # Started here, so that the latency does not include waiting for other analyses.
+            started = time.perf_counter()
+            # The handler attaches to the active span, so it is created inside the trace.
+            callbacks = [create_callback_handler(), usage_collector]
+            final_state = await _run_with_mcp(state, analysis_id, emit, errors, callbacks)
+            latency_ms = int((time.perf_counter() - started) * 1000)
 
-    report = final_state.get("final_report")
-    if not report:
-        report = build_no_signal_report("Analysis did not complete due to an internal error.")
-        errors.append("graph produced no report")
-    clean_report, flags = sanitize_report(report)
+            errors = [*final_state.get("errors", []), *errors]
+            report = final_state.get("final_report")
+            if not report:
+                report = build_no_signal_report(
+                    "Analysis did not complete due to an internal error."
+                )
+                errors.append("graph produced no report")
+            clean_report, flags = sanitize_report(report)
+            usage = usage_collector.to_dict()
+            trace.update(
+                output={name: clean_report[name] for name in ("verdict", "confidence", "ev_pct")},
+                # Again, because the league and the appetite are known by now
+                metadata={**build_analysis_metadata(final_state), "usage": usage},
+            )
     meta, flags = _build_meta(final_state, flags, errors)
     report_json = {
         **clean_report,
@@ -348,6 +391,7 @@ async def run_analysis(
             "depth_mode": payload.depth_mode,
             "guardrail_flags": flags,
             "latency_ms": latency_ms,
+            "usage": usage,
             "user_estimate": payload.user_estimate,
             "is_placeholder": False,
         },
@@ -370,6 +414,21 @@ async def run_analysis(
         result,
         report_json,
         final_state.get("claim_analysis") or {},
+        usage["cost_usd_estimate"],
+    )
+    analysis_logger.info(
+        "analysis_id=%s match_id=%s selection=%s depth=%s verdict=%s latency_ms=%d "
+        "input_tokens=%d output_tokens=%d cost_usd=%.6f langfuse_trace_id=%s",
+        analysis_id,
+        payload.match_id,
+        payload.selection,
+        payload.depth_mode,
+        result.verdict,
+        latency_ms,
+        usage["input_tokens"],
+        usage["output_tokens"],
+        usage["cost_usd_estimate"],
+        trace.id if langfuse_is_enabled() else "disabled",
     )
 
     if emit:

@@ -34,13 +34,15 @@ class FakeGraph:
         self.events = events or []
         self.inputs: list[dict[str, Any]] = []
 
-    async def ainvoke(self, state: dict[str, Any]) -> dict[str, Any]:
+    async def ainvoke(self, state: dict[str, Any], config: Any = None) -> dict[str, Any]:
         self.inputs.append(state)
         if isinstance(self.state, Exception):
             raise self.state
         return self.state
 
-    async def astream_events(self, state: dict[str, Any], version: str) -> AsyncIterator[Any]:
+    async def astream_events(
+        self, state: dict[str, Any], version: str, config: Any = None
+    ) -> AsyncIterator[Any]:
         assert version == "v2"
         for event in self.events:
             yield event
@@ -284,7 +286,7 @@ async def test_analyses_run_one_at_a_time(
     most = 0
 
     class SlowGraph(FakeGraph):
-        async def ainvoke(self, state: dict[str, Any]) -> dict[str, Any]:
+        async def ainvoke(self, state: dict[str, Any], config: Any = None) -> dict[str, Any]:
             nonlocal running, most
             running += 1
             most = max(most, running)

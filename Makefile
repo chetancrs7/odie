@@ -16,6 +16,7 @@ ODDS_API_KEY ?= PLACEHOLDER_SET_ME
 	api-dev api-docs refresh-board-local \
 	build-rag-dataset eval-rag eval-rag-llm \
 	build-eval-dataset evals evals-llm evals-write-baseline evals-report \
+	observability-up observability-down langfuse-smoke \
 	ci clean
 
 # --- Local stack ---
@@ -217,6 +218,18 @@ evals-write-baseline:
 
 evals-report:
 	cd backend && uv run python -m scripts.run_evals
+
+# --- Observability ---
+# Langfuse at http://localhost:3000. Needs about 2 GB of memory and downloads images at first.
+observability-up:
+	docker compose --profile observability up -d
+
+# Stops Langfuse only, and keeps its data.
+observability-down:
+	docker compose --profile observability stop langfuse langfuse-worker langfuse-minio langfuse-redis langfuse-clickhouse langfuse-postgres
+
+langfuse-smoke:
+	cd backend && uv run python -m scripts.langfuse_smoke
 
 # --- Aggregates ---
 ci: backend-lint backend-test frontend-lint frontend-build

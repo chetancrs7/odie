@@ -113,6 +113,7 @@ def get_graph() -> Any:
     return GRAPH
 
 
-async def run_graph(state: OdyxState) -> OdyxState:
+async def run_graph(state: OdyxState, *, callbacks: list[Any] | None = None) -> OdyxState:
     """Run the graph to the end and return the final state."""
-    return cast(OdyxState, await get_graph().ainvoke(state))
+    config = {"callbacks": callbacks} if callbacks else None
+    return cast(OdyxState, await get_graph().ainvoke(state, config=config))

@@ -86,19 +86,25 @@ services:
     networks:
       - odie-net
 
-  # Dedicated database for Langfuse.
+  # LLM observability: Langfuse v4 needs its own Postgres, ClickHouse, Redis and MinIO, and two
+  # services. Based on the docker-compose.yml in the Langfuse repository. Left out: the AI
+  # gateway, which Odie does not use, and the host ports of everything but the web app and
+  # Postgres.
   langfuse-postgres:
-    image: postgres:16
+    image: postgres:17
     profiles: ["observability"]
     restart: unless-stopped
     environment:
       POSTGRES_USER: langfuse
       POSTGRES_PASSWORD: langfuse
       POSTGRES_DB: langfuse
+      # Langfuse expects UTC.
+      TZ: UTC
+      PGTZ: UTC
     ports:
       - "5433:5432"
     volumes:
-      - langfuse_pgdata:/var/lib/postgresql/data
+      - langfuse_postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U langfuse -d langfuse"]
       interval: 5s
@@ -108,19 +114,105 @@ services:
     networks:
       - odie-net
 
-  # LLM observability. v2 is the last major that runs as a single container.
-  langfuse:
-    image: langfuse/langfuse:2
+  langfuse-clickhouse:
+    image: clickhouse/clickhouse-server:26.3.62.3
     profiles: ["observability"]
     restart: unless-stopped
-    depends_on:
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+    volumes:
+      - langfuse_clickhouse_data:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8123/ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    networks:
+      - odie-net
+
+  langfuse-redis:
+    image: redis:7
+    profiles: ["observability"]
+    restart: unless-stopped
+    command: ["--requirepass", "langfuse", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "langfuse", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - odie-net
+
+  langfuse-minio:
+    image: cgr.dev/chainguard/minio
+    profiles: ["observability"]
+    restart: unless-stopped
+    entrypoint: sh
+    # Creates the `langfuse` bucket before the server starts.
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" /data'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: miniosecret
+    volumes:
+      - langfuse_minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - odie-net
+
+  # Moves received events from the queue into ClickHouse.
+  langfuse-worker:
+    image: langfuse/langfuse-worker:4
+    profiles: ["observability"]
+    restart: unless-stopped
+    depends_on: &langfuse-depends-on
       langfuse-postgres:
         condition: service_healthy
-    environment:
+      langfuse-clickhouse:
+        condition: service_healthy
+      langfuse-redis:
+        condition: service_healthy
+      langfuse-minio:
+        condition: service_healthy
+    environment: &langfuse-env
       DATABASE_URL: postgresql://langfuse:langfuse@langfuse-postgres:5432/langfuse
-      NEXTAUTH_SECRET: some-random-string-change-me
-      SALT: some-random-string-change-me
       NEXTAUTH_URL: http://localhost:3000
+      SALT: some-random-string-change-me
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+      TELEMETRY_ENABLED: "false"
+      CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+      CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      REDIS_HOST: langfuse-redis
+      REDIS_PORT: "6379"
+      REDIS_AUTH: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: miniosecret
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+    networks:
+      - odie-net
+
+  langfuse:
+    image: langfuse/langfuse:4
+    profiles: ["observability"]
+    restart: unless-stopped
+    depends_on: *langfuse-depends-on
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_SECRET: some-random-string-change-me
       # Listen on all interfaces so the in-container healthcheck can connect.
       HOSTNAME: 0.0.0.0
       LANGFUSE_INIT_ORG_ID: odie-org
@@ -137,14 +229,17 @@ services:
       interval: 10s
       timeout: 5s
       retries: 12
-      start_period: 30s
+      # The first start creates the tables in both databases.
+      start_period: 90s
     networks:
       - odie-net
 
 volumes:
   pgdata:
   localstack_data:
-  langfuse_pgdata:
+  langfuse_postgres_data:
+  langfuse_clickhouse_data:
+  langfuse_minio_data:
 
 networks:
   odie-net:
