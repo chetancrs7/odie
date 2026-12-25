@@ -1,14 +1,23 @@
 """End the run early when there is nothing to analyze. No LLM."""
 
-from app.agents.nodes._base import NodeResult, node, state_movement
+from typing import Any
+
+from app.agents.nodes._base import NodeResult, checked_claim, claim_citations, node, state_movement
 from app.agents.schemas import FinalReport
 from app.agents.state import OdyxState
 from app.core.config import get_settings
 
 
-def _build_report(summary: str, narrative: str) -> FinalReport:
+def _build_report(
+    summary: str, narrative: str, citations: list[dict[str, Any]] | None = None
+) -> FinalReport:
     return FinalReport(
-        verdict="NO_SIGNAL", confidence=0.0, ev_pct=0.0, summary=summary, narrative=narrative
+        verdict="NO_SIGNAL",
+        confidence=0.0,
+        ev_pct=0.0,
+        summary=summary,
+        narrative=narrative,
+        citations=citations or [],
     )
 
 
@@ -41,5 +50,10 @@ async def run(state: OdyxState) -> NodeResult:
     if movement:
         reason += f" The largest movement at one bookmaker was {movement.movement_pct:.1%}."
 
-    report = _build_report(summary, f"## No signal\n\n{reason}")
+    narrative = f"## No signal\n\n{reason}"
+    claim = checked_claim(state)
+    if claim:
+        about_claim = f"{claim['reasoning']} {claim['remaining_uncertainty']}".strip()
+        narrative += f"\n\n## About your claim\n\n{about_claim}"
+    report = _build_report(summary, narrative, claim_citations(state))
     return NodeResult({"final_report": report.model_dump()}, f"short-circuit: {summary}")
