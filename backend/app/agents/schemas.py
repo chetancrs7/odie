@@ -75,6 +75,8 @@ class RiskAssessment(BaseModel):
     )
     reasoning: Text500 = Field(description="At most 500 characters.")
     risk_notes: list[str] = Field(default_factory=list)
+    # Which thresholds applied. Analyses saved before this field existed do not have it.
+    appetite: Literal["conservative", "balanced", "aggressive"] | None = None
 
 
 class FinalReport(BaseModel):
