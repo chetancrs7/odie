@@ -6,11 +6,17 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Header
 from fastapi.concurrency import run_in_threadpool
 
-from app.api.v1.schemas import InternalIngestRequest, InternalIngestResponse
+from app.api.v1.schemas import (
+    InternalIngestRequest,
+    InternalIngestResponse,
+    InternalRefreshBoardRequest,
+    InternalRefreshBoardResponse,
+)
 from app.core.config import get_settings
 from app.core.errors import unauthorized, upstream_error
 from app.core.logging import get_logger
 from app.db.session import SessionLocal
+from app.services import board_refresh
 from app.services.odds_ingest import ingest_to_postgres
 
 logger = get_logger(__name__)
@@ -48,3 +54,14 @@ async def ingest(payload: InternalIngestRequest | None = None) -> InternalIngest
         # Without the message, which can contain SQL or connection details.
         raise upstream_error("ingest_failed", type(error).__name__) from error
     return InternalIngestResponse(summary=summary)
+
+
+@router.post("/refresh-board", response_model=InternalRefreshBoardResponse)
+async def refresh_board(payload: InternalRefreshBoardRequest | None = None) -> dict[str, Any]:
+    """Fetch odds, analyze the next matches and send watchlist alerts.
+
+    Answers when everything is done, which can take minutes. Single failures are in `errors`.
+    """
+    return await board_refresh.refresh_board(
+        **(payload or InternalRefreshBoardRequest()).model_dump()
+    )
