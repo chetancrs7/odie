@@ -186,7 +186,7 @@ async def test_llm_that_answers_badly(
         ("I heard striker out", BET, ["claim_analyst", "portfolio_risk"]),
     ],
 )
-async def test_personalization_stubs(
+async def test_personalization_nodes(
     fake: FakeStructuredLLM, claim: str | None, bet: dict[str, Any] | None, extra: list[str]
 ) -> None:
     state = await run_graph(new_state(MATCH_ID, "1x2_home", user_claim=claim, bet_context=bet))
@@ -196,7 +196,7 @@ async def test_personalization_stubs(
         assert state["claim_analysis"]["status"] == "not_implemented"
     if bet:
         assert state["portfolio_assessment"] is not None
-        assert state["portfolio_assessment"]["status"] == "not_implemented"
+        assert state["portfolio_assessment"]["status"] == "ok"
 
 
 async def test_trap_is_reported_as_pass(

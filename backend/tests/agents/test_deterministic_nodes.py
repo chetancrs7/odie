@@ -11,7 +11,6 @@ from app.agents.nodes import (
     data_hunter,
     load_user_context,
     no_signal,
-    portfolio_risk,
     quant,
 )
 from app.agents.nodes.risk_manager import _compute_risk
@@ -118,11 +117,7 @@ async def test_no_signal_reasons() -> None:
     assert (await no_signal.run(failed))["final_report"]["summary"] == "Upstream error."
 
 
-async def test_stubs() -> None:
-    bet = {"selection": "1x2_home", "user_odds": 1.9, "stake": 10}
-    portfolio = (await portfolio_risk.run(OdyxState(bet_context=bet)))["portfolio_assessment"]
-    assert portfolio["status"] == "not_implemented"
-    assert portfolio["user_odds"] == 1.9
+async def test_claim_analyst_stub() -> None:
     claim = (await claim_analyst.run(OdyxState(user_claim="striker out")))["claim_analysis"]
     assert claim["status"] == "not_implemented"
     assert claim["claim_text"] == "striker out"

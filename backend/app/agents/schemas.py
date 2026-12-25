@@ -117,15 +117,32 @@ class ClaimAnalysis(BaseModel):
 
 
 class PortfolioAssessment(BaseModel):
-    """The user's own bet compared with the market. A stub until feat/bet-slip."""
+    """The user's own bet compared with the market. See app/services/bet_slip.py."""
 
-    status: Literal["not_implemented", "ok"]
+    # multi_partial: a bet with several legs, of which only the correlation is assessed
+    status: Literal["not_implemented", "ok", "multi_partial", "error", "skipped"]
+    selection: str | None = None
     user_odds: float | None = None
     best_odds: float | None = None
     value_lost_pct: float | None = None
+    ev_pct: float | None = None
+    ev_best_pct: float | None = None
+    # Fractions of the bankroll: 0.02 is 2%
+    kelly_fraction_raw: float | None = None
     kelly_fraction: float | None = None
-    suggested_stake: float | None = None
-    correlation_flags: list[str] = Field(default_factory=list)
+    suggested_stake: float | None = None  # deprecated: use suggested_stake_amount
+    suggested_stake_pct: float | None = None
+    suggested_stake_amount: float | None = None
+    current_stake_pct: float | None = None
+    over_exposure: bool = False
+    bet_type: str | None = None
+    legs_count: int = 0
+    appetite: str | None = None
+    bankroll_band: str | None = None
+    correlation_flags: list[dict[str, Any]] = Field(default_factory=list)
+    mutually_exclusive: bool = False
+    notes: list[str] = Field(default_factory=list)
+    summary: str = ""
 
 
 class QuantInputRef(BaseModel):
