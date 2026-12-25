@@ -19,7 +19,7 @@ from app.core.auth import Principal
 from app.core.config import get_settings
 from app.core.guardrails import sanitize_fields, sanitize_report
 from app.core.logging import get_logger
-from app.db.models import Analysis, BetContext, UserClaim
+from app.db.models import Analysis, BetContext, UserClaim, UserEstimate
 from app.db.session import SessionLocal
 from app.mcp_server.client import close_mcp_client, init_mcp_client
 
@@ -229,7 +229,7 @@ def _persist_analysis(
     report_json: dict[str, Any],
     claim_analysis: dict[str, Any],
 ) -> None:
-    """Save the analysis with the user's bet and claim. Raises AnalysisRunError."""
+    """Save the analysis with the user's bet, claim and estimate. Raises AnalysisRunError."""
     analysis_id = UUID(result.analysis_id)
     ev_pct = max(-MAX_EV_PCT, min(MAX_EV_PCT, result.ev_pct))
     try:
@@ -278,6 +278,14 @@ def _persist_analysis(
                         priced_in=priced_in,
                         verdict_text=status,
                         evidence=claim_analysis.get("evidence") or None,
+                    )
+                )
+            if payload.user_estimate is not None:
+                session.add(
+                    UserEstimate(
+                        analysis_id=analysis_id,
+                        user_id=principal.subject,
+                        estimate=Decimal(str(round(payload.user_estimate, 3))),
                     )
                 )
             session.commit()
@@ -340,6 +348,7 @@ async def run_analysis(
             "depth_mode": payload.depth_mode,
             "guardrail_flags": flags,
             "latency_ms": latency_ms,
+            "user_estimate": payload.user_estimate,
             "is_placeholder": False,
         },
     }

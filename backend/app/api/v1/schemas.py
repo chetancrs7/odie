@@ -50,15 +50,20 @@ class AnalyzeRequest(BaseModel):
     depth_mode: DepthMode = "deep"
     bet_context: BetContextIn | None = None
     user_claim: str | None = Field(default=None, max_length=500)
+    # The user's own probability that the selection wins, saved for their calibration. The
+    # analysis does not use it. Stored with 3 decimals.
+    user_estimate: float | None = Field(default=None, gt=0.0, lt=1.0)
 
     @model_validator(mode="after")
-    def bet_and_claim_need_a_deep_analysis(self) -> "AnalyzeRequest":
+    def personal_inputs_need_a_deep_analysis(self) -> "AnalyzeRequest":
         # Quick mode would ignore them without saying so.
         if self.depth_mode == "quick":
             if self.bet_context is not None:
                 raise ValueError("bet_context requires depth_mode='deep'")
             if self.user_claim is not None:
                 raise ValueError("user_claim requires depth_mode='deep'")
+            if self.user_estimate is not None:
+                raise ValueError("user_estimate requires depth_mode='deep'")
         return self
 
 
