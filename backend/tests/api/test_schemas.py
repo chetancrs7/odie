@@ -36,6 +36,7 @@ def test_selections_are_the_markets_of_the_graph() -> None:
         {"match_id": "1"},
         {"depth_mode": "slow"},
         {"user_claim": "x" * 501},
+        {"user_claim": "striker out", "depth_mode": "quick"},
         {"bet_context": {}},
         {"bet_context": {"user_odds": 1.9}, "depth_mode": "quick"},
         {"bet_context": {"user_odds": 1.0}},
