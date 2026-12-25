@@ -330,6 +330,95 @@ class ReadAllResponse(BaseModel):
     updated: int
 
 
+# --- Feedback ---
+class FeedbackIn(BaseModel):
+    """At least one answer. Fields that are left out are saved as null."""
+
+    useful: bool | None = None
+    verdict_right: bool | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+    @field_validator("note")
+    @classmethod
+    def note_can_be_stored(cls, note: str | None) -> str | None:
+        if note and "\x00" in note:
+            raise ValueError("must not contain NUL characters")
+        return note
+
+    @model_validator(mode="after")
+    def has_an_answer(self) -> "FeedbackIn":
+        has_note = self.note is not None and self.note.strip()
+        if self.useful is None and self.verdict_right is None and not has_note:
+            raise ValueError("provide at least one of useful, verdict_right, or note")
+        return self
+
+
+class FeedbackOut(BaseModel):
+    id: int
+    analysis_id: str
+    user_id: str | None
+    useful: bool | None
+    verdict_right: bool | None
+    note: str | None
+    created_at_iso: str
+
+
+class FeedbackGetResponse(BaseModel):
+    feedback: FeedbackOut | None
+
+
+# --- Calibration and reliability ---
+class CalibrationBucket(BaseModel):
+    # Range of the estimates, e.g. "0.7-0.8"
+    bucket: str
+    count: int
+    # Null if the bucket is empty
+    mean_estimate: float | None
+    actual_win_rate: float | None
+    # actual_win_rate - mean_estimate
+    gap: float | None
+
+
+class CalibrationEstimates(BaseModel):
+    total: int
+    # The ones in the buckets and in the Brier score
+    settled: int
+    # Without a result yet
+    pending: int
+    # With a result that does not fit the market
+    unmapped: int = 0
+    brier_score: float | None = None
+    buckets: list[CalibrationBucket]
+
+
+class CalibrationFeedbackSummary(BaseModel):
+    total: int
+    useful_true: int
+    useful_false: int
+    verdict_right_true: int
+    verdict_right_false: int
+
+
+class CalibrationResponse(BaseModel):
+    user_id: str
+    estimates: CalibrationEstimates
+    feedback: CalibrationFeedbackSummary
+
+
+class ReliabilityGroup(BaseModel):
+    # A league or a market
+    key: str
+    total: int
+    verdict_right_true: int
+    verdict_right_false: int
+    accuracy: float | None
+
+
+class ReliabilityResponse(BaseModel):
+    group_by: Literal["league", "market"]
+    groups: list[ReliabilityGroup]
+
+
 # --- Internal ---
 class InternalIngestRequest(BaseModel):
     force_synthetic: bool = False
@@ -364,3 +453,19 @@ class InternalRefreshBoardResponse(BaseModel):
     ingested: dict[str, Any] | None = None
     errors: list[str] = []
     duration_ms: int
+
+
+class SettlementItem(BaseModel):
+    analysis_id: UUID
+    # The result of the market, not whether the selection won
+    actual_outcome: Literal["home", "draw", "away", "over", "under", "yes", "no"]
+
+
+class InternalSettleRequest(BaseModel):
+    settlements: list[SettlementItem] = Field(default_factory=list, max_length=200)
+
+
+class InternalSettleResponse(BaseModel):
+    processed: int
+    # Estimates that had no outcome before
+    updated: int
