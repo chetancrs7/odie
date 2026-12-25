@@ -3,7 +3,18 @@
 from fastapi import APIRouter
 
 from app.api.v1 import health
-from app.api.v1.routes import analyses, analyze, auth, board, internal, matches, odds, profile
+from app.api.v1.routes import (
+    analyses,
+    analyze,
+    auth,
+    board,
+    internal,
+    matches,
+    notifications,
+    odds,
+    profile,
+    watchlist,
+)
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(health.router)
@@ -14,4 +25,6 @@ api_router.include_router(odds.router)
 api_router.include_router(board.router)
 api_router.include_router(analyze.router)
 api_router.include_router(analyses.router)
+api_router.include_router(watchlist.router)
+api_router.include_router(notifications.router)
 api_router.include_router(internal.router)

@@ -1,0 +1,46 @@
+name: Refresh board
+
+# Fetches odds, analyzes the next matches and sends watchlist alerts, through the deployed API.
+# Needs two repository secrets, see "Watchlist & alerts" in the README:
+#   ODIE_API_URL         base URL of the API, without /api/v1
+#   ODIE_INTERNAL_TOKEN  the INTERNAL_API_TOKEN of the API
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A manual run waits for a scheduled one instead of running next to it.
+concurrency:
+  group: refresh-board
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      UV_PYTHON: "3.11"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Refresh the board
+        env:
+          ODIE_API_URL: ${{ secrets.ODIE_API_URL }}
+          ODIE_INTERNAL_TOKEN: ${{ secrets.ODIE_INTERNAL_TOKEN }}
+        run: |
+          if [ -z "$ODIE_API_URL" ] || [ -z "$ODIE_INTERNAL_TOKEN" ]; then
+            echo "Set the repository secrets ODIE_API_URL and ODIE_INTERNAL_TOKEN, see README." >&2
+            exit 1
+          fi
+          uv run --locked python -m scripts.refresh_board --api-url "$ODIE_API_URL" --internal-token "$ODIE_INTERNAL_TOKEN" --max-matches 8 --json

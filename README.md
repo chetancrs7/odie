@@ -257,9 +257,17 @@ curl -N -X POST localhost:8000/api/v1/analyze/stream \
 | `GET /me/profile` | Profile, or the defaults if none was saved (signed-in) |
 | `PUT /me/profile` | Replace the profile (signed-in) |
 | `DELETE /me/profile` | Delete the profile; analyses are kept (signed-in) |
+| `GET /watchlist` | Watched markets with current odds and the latest verdict (signed-in) |
+| `POST /watchlist` | Watch a market of a match (signed-in) |
+| `PATCH /watchlist/{id}` | Change `threshold_pct` or `alert_on_verdict` (signed-in) |
+| `DELETE /watchlist/{id}` | Stop watching; notifications are kept (signed-in) |
+| `GET /notifications` | Notifications, newest first; `read`, `limit` and `offset` (signed-in) |
+| `POST /notifications/{id}/read`, `/notifications/read-all` | Mark one or all as read (signed-in) |
+| `DELETE /notifications/{id}` | Delete one (signed-in) |
 | `POST /internal/ingest` | Fetch odds, for scheduled jobs (`X-Internal-Token`) |
+| `POST /internal/refresh-board` | Refresh the board and send [alerts](#watchlist--alerts), for scheduled jobs (`X-Internal-Token`) |
 
-Analyses need `GROQ_API_KEY`; without it, reports have no text from the LLM. The watchlist and feedback have no endpoints yet.
+Analyses need `GROQ_API_KEY`; without it, reports have no text from the LLM. Feedback has no endpoints yet.
 
 The architecture notes describe [the event stream](docs/architecture.md#request--sse-flow) and [security](docs/architecture.md#security-oidc--guardrails).
 
@@ -324,6 +332,38 @@ The report gets a section "About your claim". The details are in `report.meta.cl
 
 Claims need `"depth_mode": "deep"`; with `quick` the answer is a 422. Details such as the type of injury help to find the right news.
 
+## Watchlist & alerts
+
+Signed-in users can watch a market of a match. A scheduled job fetches new odds every 6 hours, analyzes the next matches for the board, and leaves an in-app notification when the price has moved by at least your threshold since the opening, or when the verdict has changed.
+
+```bash
+# With DEV_AUTH_BYPASS_USER set. Otherwise add -H "Authorization: Bearer <access token>".
+# A threshold of 0.05 is a move of 5%.
+curl -X POST http://localhost:8000/api/v1/watchlist \
+  -H "Content-Type: application/json" \
+  -d '{"match_id": "<uuid>", "market": "1x2_home", "threshold_pct": 0.05, "alert_on_verdict": true}'
+
+curl "http://localhost:8000/api/v1/notifications?read=false"
+```
+
+- A refresh covers at most 8 matches that start within 24 hours, watched ones first. A match further away gets no alerts until then.
+- You get at most one alert per watched market and refresh. A movement alert comes again only after the price has moved by your threshold once more.
+
+[All rules and their limits](docs/architecture.md#watchlist--notifications)
+
+**Run it locally** against a running API, without fetching new odds. It needs `GROQ_API_KEY` in the API and makes 3 LLM calls per analyzed market:
+
+```bash
+make refresh-board-local
+```
+
+**Schedule it:** [`refresh-board.yml`](.github/workflows/refresh-board.yml) runs every 6 hours, or by hand from the Actions tab. Once the API is deployed, add two repository secrets under Settings > Secrets and variables > Actions:
+
+- `ODIE_API_URL`: the base URL of the API, without `/api/v1`
+- `ODIE_INTERNAL_TOKEN`: the `INTERNAL_API_TOKEN` of the API
+
+Without them every scheduled run fails. Until the API is deployed, you can disable the workflow in the Actions tab.
+
 ## Services
 
 | Service | Address | Credentials |
@@ -382,7 +422,7 @@ uv lock
 
 ## Current state
 
-The repo skeleton, local Docker stack, CI, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, the HTTP API with guest access, event streams, saved analyses, risk profiles, bet slips and claim checks, and a placeholder home page. The web app does not use the API yet and has no login.
+The repo skeleton, local Docker stack, CI, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, the HTTP API with guest access, event streams, saved analyses, risk profiles, bet slips, claim checks and a watchlist with alerts, and a placeholder home page. The web app does not use the API yet and has no login.
 
 ## Roadmap
 

@@ -58,8 +58,8 @@ def not_found(message: str = "Not found", code: str = "not_found") -> AppError:
     return AppError(404, code, message)
 
 
-def conflict(code: str, message: str) -> AppError:
-    return AppError(409, code, message)
+def conflict(code: str, message: str, details: dict[str, Any] | None = None) -> AppError:
+    return AppError(409, code, message, details)
 
 
 def rate_limited(retry_after_seconds: int) -> AppError:

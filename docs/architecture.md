@@ -426,7 +426,7 @@ Local (AWS simulation)
                                                                    v
                                                                 Postgres
 
-Production (free tier; the scheduled job is not built yet)
+Production (free tier; see "Watchlist & notifications" for the job)
 
   GitHub Actions cron --> ingest_to_postgres --> Neon Postgres
                                  ^
@@ -619,11 +619,20 @@ All paths start with `/api/v1`. "Any" means a guest or a signed-in user.
 | GET | `/analyses/share/{token}` | open | One analysis by its share link |
 | POST | `/analyses/{id}/share` | signed-in owner | Replace the share link |
 | DELETE | `/analyses/{id}` | signed-in owner | Delete an analysis |
+| GET | `/watchlist` | signed-in | Watched markets with current odds and the latest verdict |
+| POST | `/watchlist` | signed-in | Watch a market; 409 if already watched |
+| PATCH | `/watchlist/{id}` | signed-in | Change the threshold or the verdict alerts |
+| DELETE | `/watchlist/{id}` | signed-in | Stop watching; can be repeated |
+| GET | `/notifications` | signed-in | Notifications, filter `read` |
+| POST | `/notifications/{id}/read` | signed-in | Mark one as read |
+| POST | `/notifications/read-all` | signed-in | Mark all as read |
+| DELETE | `/notifications/{id}` | signed-in | Delete one; can be repeated |
 | POST | `/internal/ingest` | `X-Internal-Token` | Fetch and store current odds |
+| POST | `/internal/refresh-board` | `X-Internal-Token` | Refresh the board and send alerts |
 
 An odds history of several markets has one summary per market in `summaries`. Its `summary` then holds only the number of ticks, because prices of different markets do not compare.
 
-The board is visible to everyone, so it skips analyses that contain a user's own bet or claim, or that were judged by a conservative or aggressive appetite.
+The board is visible to everyone, so it only shows analyses of `BOARD_REFRESH_DEFAULT_MARKET` by the board refresh (`user_id = 'system'`) and the sample data (no `user_id`), never one that a user asked for.
 
 ### Events
 
@@ -658,6 +667,64 @@ The board is visible to everyone, so it skips analyses that contain a user's own
 
 A share link shows all of `report_json`, including the claim and the assessment of the bet.
 
+## Watchlist & notifications
+
+A user watches a market of a match with a threshold and, optionally, alerts for changed verdicts. A scheduled job refreshes the board and creates the notifications.
+
+```
+GitHub Actions cron (refresh-board.yml) --> scripts/refresh_board.py
+  |
+  |-- POST /internal/ingest           new odds
+  `-- POST /internal/refresh-board --> board_refresh.refresh_board
+         |
+         for each match in the window, watched ones first
+           for each market in {board market} + watched markets
+             skip if the last system analysis is recent
+             run_analysis(user "system", deep)
+             _send_alerts --> notifications
+```
+
+[`watchlist_service.py`](../backend/app/services/watchlist_service.py) holds the queries behind the endpoints, [`board_refresh.py`](../backend/app/services/board_refresh.py) the job and the alerts.
+
+### Alert rules
+
+They are checked for every watched market right after its analysis, in this order. The first one that matches sends the alert.
+
+| Rule | Condition |
+| --- | --- |
+| Cooldown | The item had an alert within `WATCHLIST_NOTIFY_COOLDOWN_MINUTES`: nothing is sent |
+| `verdict_change` | `alert_on_verdict` is on, and the verdict differs from the previous system analysis |
+| `watchlist_move` | The price moved by at least `threshold_pct` since the opening, and also since the last movement alert |
+
+- **Movement** is the change from the first opening price to the best current one, which is the highest of the bookmakers' latest prices. `GET /watchlist` shows the same numbers.
+- **The price of the last alert** comes from the saved notification. If the user deleted it, it is calculated from the odds at `last_notified_at`.
+- **No new columns.** Everything else comes from `analyses` and `odds_ticks`.
+
+### Payloads
+
+Both types have `watchlist_id`, `match_id`, `match_label`, `league`, `market`, `analysis_id` and `share_token`.
+
+| Type | Also |
+| --- | --- |
+| `verdict_change` | `prev_verdict`, `new_verdict`, `confidence`, `ev_pct` |
+| `watchlist_move` | `movement_pct` (percent), `threshold_pct` (fraction), `opening_price`, `current_price` |
+
+### Design decisions
+
+- **One MCP server per analysis**, as for users. A server shared by the whole refresh would be stopped by the first user analysis that runs in between, because both use the same client.
+- **`ANALYSIS_LOCK` is only held per analysis**, so users wait for one analysis and not for the whole refresh.
+- **One failure does not stop the job.** It is listed in `errors`, without messages that could contain SQL, because the summary ends up in the public log of the workflow.
+- **System analyses** use the balanced appetite. They do not appear in anyone's `GET /analyses`.
+
+### Limits
+
+- **An outage can change a verdict.** If Groq or the MCP server fails, the run is saved with a fallback verdict, which can send a `verdict_change` alert, and another one when it works again. The summary lists such runs in `errors`.
+- **A bookmaker's move can be hidden.** The two prices can come from different bookmakers. If one drops by 5% and another still offers more, the measured movement is smaller. In the sample data, 21 of 150 markets moved by 5% by this rule, and 46 if each bookmaker is compared with its own opening price.
+- **Only matches in the window** are checked, at most `BOARD_REFRESH_MAX_MATCHES`. If more are watched, the later ones are left out.
+- **Costs grow with the watched markets:** 3 LLM calls each, on top of the board's own.
+- **The request stays open** until the refresh is done, which can take minutes. A proxy in front of the API must allow that.
+- In-app only, no email or push.
+
 ## Security (OIDC + guardrails)
 
 ### Who is calling
@@ -675,6 +742,7 @@ A share link shows all of `report_json`, including the claim and the assessment 
 ### Personal data and profile
 
 - **Stored** in `user_profiles`: the user's ID, risk appetite, optional bankroll band, maximum exposure, bookmakers, leagues and default depth. No account data and no exact bankroll.
+- **Watching a market** saves a profile with the defaults if there is none, because `watchlist` refers to it.
 - **Deleting** the profile also deletes the watchlist and the notifications through their foreign keys. Analyses stay, because `analyses.user_id` has no foreign key. Users delete those one by one.
 - **Guests** have no profile and get a 403.
 - **Who sees it:** only the user reads the profile. Two parts of it are saved with an analysis, may be mentioned in its text and are sent to the LLM: the risk appetite, and with a bet also the bankroll band and the stake as a share of the bankroll. Anyone with the share link can see them.
