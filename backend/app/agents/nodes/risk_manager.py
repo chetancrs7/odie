@@ -23,6 +23,9 @@ LLM_UNAVAILABLE = "LLM unavailable; deterministic recommendation used."
 # An expected value within this many percent of zero counts as a fair price.
 MIN_VALUE_EV_PCT = 2.0
 
+MUTUALLY_EXCLUSIVE = "Bet contains mutually exclusive selections and cannot be placed together. "
+MAX_REASONING_LENGTH = 500
+
 Appetite = Literal["conservative", "balanced", "aggressive"]
 
 
@@ -85,6 +88,21 @@ def _compute_risk(
     return recommendation, round(min(max(confidence, 0.0), 1.0), 2), ev_pct
 
 
+def _is_mutually_exclusive(state: OdyxState) -> bool:
+    """Return whether the user's bet has legs that cannot all win."""
+    return bool((state.get("portfolio_assessment") or {}).get("mutually_exclusive"))
+
+
+def _user_odds(state: OdyxState) -> float | None:
+    """Return the user's odds for the analyzed selection.
+
+    The odds of a bet with several legs are for all of them together. Multiplied by the
+    probability of one leg, they would make almost every such bet look like great value.
+    """
+    bet = state.get("bet_context") or {}
+    return None if bet.get("legs") else bet.get("user_odds")
+
+
 def _assess(state: OdyxState) -> RiskAssessment:
     """Apply the rules to the state. The reasoning says that there was no LLM."""
     baseline = state.get("quant_baseline")
@@ -95,14 +113,18 @@ def _assess(state: OdyxState) -> RiskAssessment:
         best_odds=best_current_price(state.get("odds_history", [])),
         movement_type=movement["type"] if movement else "none",
         movement_conf=float(movement["confidence"]) if movement else 0.0,
-        user_odds=(state.get("bet_context") or {}).get("user_odds"),
+        user_odds=_user_odds(state),
         appetite=appetite,
     )
+    reasoning = LLM_UNAVAILABLE
+    if _is_mutually_exclusive(state):
+        recommendation = "TRAP_PASS"
+        reasoning = MUTUALLY_EXCLUSIVE + reasoning
     return RiskAssessment(
         recommendation=recommendation,
         confidence=confidence,
         ev_pct=ev_pct,
-        reasoning=LLM_UNAVAILABLE,
+        reasoning=reasoning,
         appetite=appetite,
     )
 
@@ -121,10 +143,29 @@ def _describe_appetite(appetite: Appetite) -> str:
     )
 
 
+def _describe_bet(state: OdyxState) -> list[str]:
+    """Return what is special about a bet with several legs."""
+    blocks = []
+    if _is_mutually_exclusive(state):
+        blocks.append(
+            "## Override note\n"
+            "This bet contains mutually exclusive selections and cannot be placed together. "
+            "The recommendation has been forced to TRAP_PASS. Explain why."
+        )
+    if (state.get("bet_context") or {}).get("legs"):
+        blocks.append(
+            "## Bet with several legs\n"
+            "The decision covers only the selection below, at the best current price. The bet as "
+            "a whole was not judged."
+        )
+    return blocks
+
+
 def _build_context(state: OdyxState, assessment: RiskAssessment) -> str:
     baseline = state.get("quant_baseline") or {}
     return "\n\n".join(
         [
+            *_describe_bet(state),
             _describe_appetite(assessment.appetite or "balanced"),
             f"Match: {match_label(state)}",
             f"Selection: {state['selection']}",
@@ -135,7 +176,7 @@ def _build_context(state: OdyxState, assessment: RiskAssessment) -> str:
                     "ev_pct": assessment.ev_pct,
                     "estimated_probability": baseline.get("selection_prob"),
                     "best_current_odds": best_current_price(state.get("odds_history", [])),
-                    "user_odds": (state.get("bet_context") or {}).get("user_odds"),
+                    "user_odds": _user_odds(state),
                 }
             ),
             f"Movement: {movement_text(state_movement(state))}",
@@ -151,6 +192,9 @@ async def run(state: OdyxState) -> NodeResult:
         f"{assessment.recommendation} conf={assessment.confidence:.2f} "
         f"ev={assessment.ev_pct:+.2f}% appetite={assessment.appetite}"
     )
+    exclusive = _is_mutually_exclusive(state)
+    if exclusive:
+        summary += " mutually_exclusive=True"
     try:
         explained = await llm.ask(
             llm.get_deep_llm(),
@@ -163,7 +207,10 @@ async def run(state: OdyxState) -> NodeResult:
         return NodeResult(update, f"{summary}, no explanation: {reason}", [reason])
 
     # Only the words come from the LLM.
+    reasoning = explained.reasoning
+    if exclusive:
+        reasoning = (MUTUALLY_EXCLUSIVE + reasoning)[:MAX_REASONING_LENGTH]
     assessment = assessment.model_copy(
-        update={"reasoning": explained.reasoning, "risk_notes": explained.risk_notes}
+        update={"reasoning": reasoning, "risk_notes": explained.risk_notes}
     )
     return NodeResult({"risk_assessment": assessment.model_dump()}, summary)
