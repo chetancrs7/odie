@@ -134,11 +134,12 @@ The data comes from [football-data.co.uk](https://www.football-data.co.uk/), whi
 
 Odie analyzes a match with a [LangGraph](https://langchain-ai.github.io/langgraph/) graph. The deep pipeline loads the odds and news, estimates probabilities with the quant model, classifies the movement, decides on a recommendation and writes the report. Quick mode replaces everything after loading with one short LLM call. If there is too little movement to explain, the graph stops early with NO SIGNAL and calls no LLM.
 
-Four prompts in `backend/app/agents/prompts/` drive the LLM steps:
+Five prompts in `backend/app/agents/prompts/` drive the LLM steps:
 
 | Prompt | Task |
 | --- | --- |
 | `line_analyst.txt` | Classify the movement as sharp, public, news, trap, reverse or none |
+| `claim_analyst.txt` | Explain whether a user's claim is already in the price, which is computed in code |
 | `risk_manager.txt` | Explain the recommendation, which is computed in code |
 | `synthesizer.txt` | Write the report with a bull and a bear case |
 | `quick_verdict.txt` | Give a short first opinion in quick mode |
@@ -159,9 +160,12 @@ uv run python -m scripts.run_graph --match-id <id> --selection 1x2_away --stream
 
 # With a bet that you are considering
 uv run python -m scripts.run_graph --match-id <id> --selection 1x2_home --bet-odds 1.90 --bet-stake 10 --json
+
+# With something that you have heard
+uv run python -m scripts.run_graph --match-id <id> --selection 1x2_home --claim "the striker is out" --json
 ```
 
-The tests need no key. The `claim_analyst` step is a placeholder that phase 5 will fill in. [The architecture notes](docs/architecture.md#langgraph-state-machine) describe the nodes, the routing and how the numbers are computed.
+The tests need no key. [The architecture notes](docs/architecture.md#langgraph-state-machine) describe the nodes, the routing and how the numbers are computed.
 
 ## MCP tool server
 
@@ -246,7 +250,7 @@ curl -N -X POST localhost:8000/api/v1/analyze/stream \
 | --- | --- |
 | `GET /matches`, `/matches/{id}`, `/matches/{id}/odds` | Matches and odds |
 | `GET /board` | The next matches with their latest analysis |
-| `POST /analyze`, `/analyze/stream` | Run an analysis, optionally of [your own bet](#bet-slip) |
+| `POST /analyze`, `/analyze/stream` | Run an analysis, optionally of [your own bet](#bet-slip) or [something you heard](#claim-check) |
 | `GET /analyses`, `/analyses/{id}`, `/analyses/share/{token}` | Saved analyses |
 | `POST /analyses/{id}/share`, `DELETE /analyses/{id}` | New share link, delete (signed-in owner) |
 | `POST /guest-token`, `GET /me` | Tokens |
@@ -294,6 +298,31 @@ curl -X POST http://localhost:8000/api/v1/analyze \
 For a bet with several legs, send `"bet_type": "multi"` and, for example, `"legs": [{"selection": "btts_yes"}]`. Odie then reports legs that influence each other or cannot all win. The verdict covers only the main selection, because the value of the whole bet would need an analysis of every leg. Add a `match_id` to a leg from another match.
 
 A bet needs `"depth_mode": "deep"`; with `quick` the answer is a 422. All numbers are in `report.meta.portfolio_assessment` of the saved analysis (`GET /analyses/{id}`). If the odds hardly moved, the analysis ends with NO SIGNAL and the bet is not assessed.
+
+## Claim check
+
+Tell Odie something that you have heard, such as "I heard Chelsea's striker is out", and it checks whether the odds already reflect it. It searches the news about the match for similar stories and compares the time of the best match with the first significant move of the line. The answer is one of:
+
+- `already_priced_in`: the line moved within 24 hours of the news.
+- `partially_priced_in`: the line moved a little.
+- `not_priced_in`: the news is recent and the line has not moved yet.
+- `no_evidence`: there is no similar news about this match, or it does not fit the movement in time.
+
+```bash
+curl -X POST http://localhost:8000/api/v1/analyze \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "match_id": "<uuid>",
+    "selection": "1x2_home",
+    "depth_mode": "deep",
+    "user_claim": "I heard the away striker is out injured"
+  }'
+```
+
+The report gets a section "About your claim". The details are in `report.meta.claim_analysis` of the saved analysis (`GET /analyses/{id}`): `status`, `reasoning`, `gap_minutes`, `move_pct`, `matched_news` and `evidence`. The check is information only and does not change the verdict. [How it works and its limits](docs/architecture.md#claim-check-users-claim), for example that similar wording does not always mean the same story.
+
+Claims need `"depth_mode": "deep"`; with `quick` the answer is a 422. Details such as the type of injury help to find the right news.
 
 ## Services
 
@@ -353,7 +382,7 @@ uv lock
 
 ## Current state
 
-The repo skeleton, local Docker stack, CI, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, the HTTP API with guest access, event streams, saved analyses, risk profiles and bet slips, and a placeholder home page. The web app does not use the API yet and has no login.
+The repo skeleton, local Docker stack, CI, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, the HTTP API with guest access, event streams, saved analyses, risk profiles, bet slips and claim checks, and a placeholder home page. The web app does not use the API yet and has no login.
 
 ## Roadmap
 

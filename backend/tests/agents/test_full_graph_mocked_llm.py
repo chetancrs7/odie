@@ -193,7 +193,7 @@ async def test_personalization_nodes(
     assert path(state) == [*DEEP_PATH[:4], *extra, *DEEP_PATH[4:]]
     if claim:
         assert state["claim_analysis"] is not None
-        assert state["claim_analysis"]["status"] == "not_implemented"
+        assert state["claim_analysis"]["status"] == "no_evidence"
     if bet:
         assert state["portfolio_assessment"] is not None
         assert state["portfolio_assessment"]["status"] == "ok"

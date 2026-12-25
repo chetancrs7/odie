@@ -7,6 +7,8 @@ from typing import Any
 from app.agents import llm
 from app.agents.nodes._base import (
     NodeResult,
+    checked_claim,
+    claim_citations,
     describe_error,
     match_label,
     movement_text,
@@ -50,17 +52,26 @@ def _portfolio(state: OdyxState) -> dict[str, Any] | None:
 
 
 def _citations(state: OdyxState) -> list[dict[str, Any]]:
-    """Return a copy of the items that the line analyst cited.
+    """Return a copy of the items that the line analyst cited, and the news about the claim.
 
     A state without `citation_objects`, for example one saved by an older version, still has
     the `news:N` strings, which are looked up in the match's news.
     """
     citations = state.get("citation_objects")
     if citations:
-        return copy.deepcopy(citations)
-    cited = (state.get("movement_analysis") or {}).get("citations", [])
-    resolved, _ = validate_and_resolve_citations(cited, state.get("news_items", []), [], [])
-    return resolved
+        citations = copy.deepcopy(citations)
+    else:
+        cited = (state.get("movement_analysis") or {}).get("citations", [])
+        citations, _ = validate_and_resolve_citations(cited, state.get("news_items", []), [], [])
+    # The line analyst may have cited the same story, under another kind and index.
+    story = ("source", "title", "published_at")
+    known = {tuple(item.get(name) for name in story) for item in citations}
+    for item in claim_citations(state):
+        key = tuple(item[name] for name in story)
+        if key not in known:
+            known.add(key)
+            citations.append(item)
+    return citations
 
 
 def _numbered(citations: list[dict[str, Any]]) -> str:
@@ -70,6 +81,22 @@ def _numbered(citations: list[dict[str, Any]]) -> str:
         for number, item in enumerate(citations, start=1)
     ]
     return "\n".join(lines) or "none"
+
+
+def _describe_claim(claim: dict[str, Any]) -> str:
+    fields = (
+        "claim_text",
+        "status",
+        "reasoning",
+        "gap_minutes",
+        "move_pct",
+        "remaining_uncertainty",
+    )
+    news = [
+        f"{item.get('title')} ({item.get('source')}, {item.get('published_at_iso')})"
+        for item in claim.get("matched_news", [])
+    ]
+    return to_json({**{name: claim.get(name) for name in fields}, "matched_news": news})
 
 
 def _build_context(state: OdyxState, citations: list[dict[str, Any]]) -> str:
@@ -82,8 +109,9 @@ def _build_context(state: OdyxState, citations: list[dict[str, Any]]) -> str:
         "quant_baseline": to_json(state.get("quant_baseline")),
         "Citations (structured)": _numbered(citations),
     }
-    if state.get("claim_analysis"):
-        sections["claim_analysis"] = to_json(state.get("claim_analysis"))
+    claim = checked_claim(state)
+    if claim:
+        sections["claim_analysis"] = _describe_claim(claim)
     portfolio = _portfolio(state)
     if portfolio:
         sections["portfolio_assessment"] = to_json(portfolio)

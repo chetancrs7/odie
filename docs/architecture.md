@@ -35,6 +35,8 @@ The graph takes a match and a selection (for example `1x2_home`) and explains wh
                   END
 ```
 
+A claim is also checked if there is too little movement: `data_hunter -> claim_analyst -> no_signal`.
+
 ### Nodes
 
 | Node | Input | Output | LLM |
@@ -43,24 +45,26 @@ The graph takes a match and a selection (for example `1x2_home`) and explains wh
 | `data_hunter` | `match_id`, `selection` | `match_info`, `odds_history`, `market_context_ticks`, `news_items` | No |
 | `quant` | Match, current odds, `team_form` | `quant_baseline` | No (XGBoost) |
 | `line_analyst` | Odds, news, quant baseline | `movement_analysis`, `citation_objects`, `precedents`, `related_news` | Deep |
-| `claim_analyst` | `user_claim` | `claim_analysis`; a stub for now | No |
+| `claim_analyst` | `user_claim`, odds, `precedents`, news search | `claim_analysis`, see [Claim check](#claim-check-users-claim) | Decision in code, explanation by the deep LLM |
 | `portfolio_risk` | `bet_context`, odds, quant baseline, `user_profile` | `portfolio_assessment`, see [Portfolio risk](#portfolio-risk-bet-slip) | No |
 | `risk_manager` | Quant baseline, movement analysis, best current price, risk appetite | `risk_assessment` | Decision in code, explanation by the deep LLM |
 | `synthesizer` | Everything above | `final_report` | Numbers and citations in code, text by the deep LLM |
 | `quick_verdict` | Odds | `final_report` with `quick_mode_note` | Quick |
-| `no_signal` | Odds, errors | `final_report` | No |
+| `no_signal` | Odds, errors, `claim_analysis` | `final_report` | No |
 
 ### Routing
 
 | After | Condition, checked in this order | Next |
 | --- | --- | --- |
-| `data_hunter` | Fewer than 2 ticks, or movement below 2% | `no_signal` |
+| `data_hunter` | Movement below 2%, but at least 2 ticks, deep mode and a `user_claim` | `claim_analyst` |
+| | Fewer than 2 ticks, or movement below 2% | `no_signal` |
 | | `depth_mode` is `quick` | `quick_verdict` |
 | | Otherwise | `quant` |
 | `line_analyst` | There is a `user_claim` | `claim_analyst` |
 | | There is a `bet_context` | `portfolio_risk` |
 | | Otherwise | `risk_manager` |
-| `claim_analyst` | There is a `bet_context` | `portfolio_risk` |
+| `claim_analyst` | Movement below 2% | `no_signal` |
+| | There is a `bet_context` | `portfolio_risk` |
 | | Otherwise | `risk_manager` |
 
 `MOVEMENT_MIN_TICKS` and `MOVEMENT_NO_SIGNAL_THRESHOLD` set the two limits. A failed query also ends in `no_signal`, because it leaves no ticks.
@@ -69,7 +73,7 @@ The graph takes a match and a selection (for example `1x2_home`) and explains wh
 
 | | Quick | Deep |
 | --- | --- | --- |
-| LLM calls | 1, `openai/gpt-oss-20b` | 3, `openai/gpt-oss-120b` |
+| LLM calls | 1, `openai/gpt-oss-20b` | 3, `openai/gpt-oss-120b`; 1 more with a claim |
 | Probability | The market's own, from the odds | The quant model |
 | News, citations, bull and bear case | No | Yes |
 | Verdict | Chosen by the LLM; VALUE needs an expected value above 2% | Chosen by the rules below |
@@ -112,6 +116,40 @@ How strict the VALUE rule is depends on the user's profile. The analysis itself 
 - So is the lower end of the `WAIT` range. If it followed the appetite, conservative users would get the milder WAIT for a losing price.
 - `RiskAssessment.appetite` records which limits applied, and is saved in `report_json.meta.risk_assessment`.
 - Quick mode does not use the profile.
+
+### Claim check (user's claim)
+
+If the request has a `user_claim`, `claim_analyst` decides whether that information is already in the price:
+
+1. `check_user_claim` checks the text again, because the command line runner does not do it. A blocked claim gives `error`, without a search or an LLM call.
+2. The MCP tool `search_news` looks for similar news about this match. News about other matches does not count, because the odds of this match say nothing about when the market learned of it. Only news with a similarity of at least `CLAIM_NEWS_MIN_SIMILARITY` counts, and the most similar item sets the time of the news.
+3. `compute_timeline` finds the first price that is at least 2% away from the opening price of the same bookmaker. `gap_minutes` is positive if that was after the news, and negative if before.
+4. `classify_claim` applies the first rule that matches:
+
+| Condition | Status | Confidence |
+| --- | --- | --- |
+| No similar news | `no_evidence` | 0.35 |
+| The line moved within 24 hours after the news | `already_priced_in` | 0.8 |
+| The line moved within 24 hours before the news | `already_priced_in` | 0.75 |
+| The line moved, but further from the news | `no_evidence` | 0.4 |
+| The largest move is at least 0.5% | `partially_priced_in` | 0.55 |
+| No such move, and the news is at most 48 hours old | `not_priced_in` | 0.65 |
+| Anything else | `no_evidence` | 0.45 |
+
+The status can also be `error`, `skipped` (no claim, which the routing prevents) or `not_implemented` (only in analyses from before this feature). The `CLAIM_*` settings hold the limits. The logic is in [`claim_check.py`](../backend/app/services/claim_check.py).
+
+The deep LLM only writes `reasoning` and `remaining_uncertainty` (`ClaimExplanation`), and both are filtered. It cannot change the status, the numbers or the evidence. The matched news is added to the citations of the report as `claim_news`, unless the line analyst already cited the same story.
+
+**The check never changes the verdict.** It is information for the user.
+
+**Flat odds:** without a movement there is nothing to explain, so the graph normally stops. That is exactly when a claim may not be in the price yet, so it is still checked. The report is NO SIGNAL with a section about the claim. A bet in the same request is not assessed then.
+
+Limits:
+
+- Only news that is stored for this match is searched. A claim about a story that is only known from another match gets `no_evidence`.
+- Similarity compares the wording, not the facts. Short claims without a name often stay below the limit, and a story about the same team can exceed it although it is about something else.
+- A move close to the news does not prove that the news caused it.
+- News without an embedding is not found.
 
 ### Portfolio risk (bet slip)
 
@@ -196,10 +234,6 @@ A node never raises. It adds a message to `errors`, marks its trace entry as `er
 | `line_analyst` gets no answer | Movement type `none`, which leads to `NO_SIGNAL` |
 | `risk_manager` gets no answer | The computed recommendation without an explanation |
 | `synthesizer` gets no answer | The computed verdict without a narrative |
-
-### Where later branches plug in
-
-- `claim_analyst` gets its logic in phase 5.
 
 ### How to run
 
@@ -558,7 +592,9 @@ flowchart LR
 
 The rate limit is checked last, so a request that cannot run does not use up the quota.
 
-A `bet_context` with `depth_mode: "quick"` is rejected with a 422, because quick mode would ignore the bet.
+A `bet_context` or a `user_claim` with `depth_mode: "quick"` is rejected with a 422, because quick mode would ignore them.
+
+The guardrail step runs `check_user_claim` in `analyze.py`. It blocks the claim or cleans it up before the graph runs, and `claim_analyst` checks it again.
 
 ### Endpoints
 
@@ -618,6 +654,8 @@ The board is visible to everyone, so it skips analyses that contain a user's own
 
 `analyses.report_json` has the fields of `FinalReport` at the top level, and `meta` with `trace`, `errors`, `movement`, `quant_baseline`, `risk_assessment`, `portfolio_assessment`, `claim_analysis`, `citation_objects`, `depth_mode`, `guardrail_flags`, `latency_ms` and `is_placeholder`. `_persist_analysis` also saves the user's bet and claim in `bet_contexts` and `user_claims`. `meta.portfolio_assessment` is the full [assessment of the bet](#portfolio-risk-bet-slip), or `null` without one. It is not part of the `report` that `/analyze` returns, so read the saved analysis to get it.
 
+`user_claims` holds the result of the claim check: `verdict_text` is the status, and `evidence` is the list of matched news and similar past movements. `priced_in` is true for `already_priced_in` and `partially_priced_in`, false for `not_priced_in`, and NULL otherwise. The whole analysis is in `meta.claim_analysis`.
+
 A share link shows all of `report_json`, including the claim and the assessment of the bet.
 
 ## Security (OIDC + guardrails)
@@ -657,6 +695,7 @@ Guests are also counted per IP address, because a new token would otherwise rese
 ### Guardrails
 
 - **Claims** are checked against patterns for prompt injection (`prompt_injection`) and for requests for a certain outcome (`certainty_request`). A match is answered with 400. The patterns are deliberately simple and also block harmless sentences, for example any with "act as".
+- **Claims are untrusted input.** They pass the input check before the graph and again in `claim_analyst`, and the LLM's explanation goes through `filter_output_text`.
 - **Reports** have phrases such as "guaranteed win" replaced with "(no outcome is certain)", and the matches are saved in `guardrail_flags`. This includes harmless uses such as "not a sure bet".
 - An LLM classifier is planned; `GUARDRAILS_LLM_CLASSIFIER_ENABLED` has no effect yet.
 

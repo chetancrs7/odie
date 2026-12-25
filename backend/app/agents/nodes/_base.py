@@ -106,6 +106,29 @@ def state_movement(state: OdyxState) -> Movement | None:
     return measure_movement(state.get("odds_history", []))
 
 
+def checked_claim(state: OdyxState) -> dict[str, Any] | None:
+    """Return the analysis of the user's claim, or None if there is no usable one."""
+    claim = state.get("claim_analysis")
+    if not claim or claim["status"] in ("not_implemented", "skipped", "error"):
+        return None
+    return claim
+
+
+def claim_citations(state: OdyxState) -> list[dict[str, Any]]:
+    """Return the news that matches the user's claim, in the form of the report's citations."""
+    return [
+        {
+            "kind": "claim_news",
+            "index": item.get("id"),
+            "source": item.get("source"),
+            "title": item.get("title"),
+            "url": item.get("url"),
+            "published_at": item.get("published_at_iso"),
+        }
+        for item in (checked_claim(state) or {}).get("matched_news", [])
+    ]
+
+
 def to_json(value: Any) -> str:
     """Format a value for a prompt."""
     return json.dumps(value, indent=2, ensure_ascii=False)

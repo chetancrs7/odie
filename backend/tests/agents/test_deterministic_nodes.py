@@ -7,7 +7,6 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.agents.nodes import (
-    claim_analyst,
     data_hunter,
     load_user_context,
     no_signal,
@@ -115,12 +114,6 @@ async def test_no_signal_reasons() -> None:
     assert "0.5%" in report["narrative"]
     failed = OdyxState(errors=["data_hunter: DataError: match not found"], match_info=None)
     assert (await no_signal.run(failed))["final_report"]["summary"] == "Upstream error."
-
-
-async def test_claim_analyst_stub() -> None:
-    claim = (await claim_analyst.run(OdyxState(user_claim="striker out")))["claim_analysis"]
-    assert claim["status"] == "not_implemented"
-    assert claim["claim_text"] == "striker out"
 
 
 async def test_guest_needs_no_database(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -8,6 +8,7 @@ from app.agents.state import MatchInfo, NewsItemRef, OddsTickRef
 
 __all__ = [
     "ClaimAnalysis",
+    "ClaimExplanation",
     "FinalReport",
     "MatchInfo",
     "MovementVerdict",
@@ -41,6 +42,7 @@ def _limit(length: int) -> tuple[BeforeValidator, Any]:
 
 
 Text200 = Annotated[str, *_limit(200)]
+Text400 = Annotated[str, *_limit(400)]
 Text500 = Annotated[str, *_limit(500)]
 Text600 = Annotated[str, *_limit(600)]
 
@@ -100,7 +102,7 @@ class FinalReport(BaseModel):
 
 
 class ClaimAnalysis(BaseModel):
-    """Whether a user's claim is already in the price. A stub until feat/claim-check."""
+    """Whether a user's claim is already in the price. See app/services/claim_check.py."""
 
     status: Literal[
         "not_implemented",
@@ -108,12 +110,35 @@ class ClaimAnalysis(BaseModel):
         "partially_priced_in",
         "not_priced_in",
         "no_evidence",
+        "error",
+        "skipped",
     ]
     claim_text: str
+    # How sure the classification is, not how likely the claim is true
+    confidence: float = Field(ge=0.0, le=1.0, default=0.0)
+    reasoning: str = ""
     published_at_iso: str | None = None
     line_moved_at_iso: str | None = None
+    # Positive: the line moved after the news. Negative: before.
+    gap_minutes: float | None = None
+    move_pct: float | None = None
+    matched_news: list[dict[str, Any]] = Field(default_factory=list)
     evidence: list[dict[str, Any]] = Field(default_factory=list)
     remaining_uncertainty: str = ""
+
+
+class ClaimExplanation(BaseModel):
+    """What the LLM adds to a ClaimAnalysis."""
+
+    reasoning: Text400 = Field(
+        description="1-2 sentence natural-language explanation of the deterministic "
+        "classification. Do not contradict it. Do not claim a future outcome. "
+        "At most 400 characters."
+    )
+    remaining_uncertainty: Text200 = Field(
+        description="One short sentence on what is still uncertain about the claim or its "
+        "pricing. At most 200 characters."
+    )
 
 
 class PortfolioAssessment(BaseModel):

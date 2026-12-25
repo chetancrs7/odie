@@ -101,6 +101,16 @@ class Settings(BaseSettings):
     risk_aggressive_min_ev_pct: float = 1.0
     risk_aggressive_min_conf: float = 0.5
 
+    # Claim check: when news resembles the claim (0 to 1), which line moves are significant or
+    # partial (in percent), how many hours may lie between news and move, and until what age
+    # in hours news is recent.
+    claim_news_top_k: int = 8
+    claim_news_min_similarity: float = 0.55
+    claim_move_threshold_pct: float = 2.0
+    claim_partial_move_threshold_pct: float = 0.5
+    claim_timeline_window_hours: int = 24
+    claim_news_max_age_hours: int = 48
+
     # Reserved for the bet slip. app/services/bet_slip.py has its own copy of these values, so
     # changing them here has no effect yet.
     kelly_conservative_multiplier: float = 0.25

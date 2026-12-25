@@ -266,12 +266,16 @@ def _persist_analysis(
                 )
             if payload.user_claim:
                 status = claim_analysis.get("status")
-                decided = status not in (None, "not_implemented")
+                priced_in = {
+                    "already_priced_in": True,
+                    "partially_priced_in": True,
+                    "not_priced_in": False,
+                }.get(status or "")
                 session.add(
                     UserClaim(
                         analysis_id=analysis_id,
                         claim_text=payload.user_claim,
-                        priced_in=status == "already_priced_in" if decided else None,
+                        priced_in=priced_in,
                         verdict_text=status,
                         evidence=claim_analysis.get("evidence") or None,
                     )
