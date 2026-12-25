@@ -185,11 +185,16 @@ async def test_board_shows_the_latest_analysis_without_personal_data(
     latest = insert_analysis(match_id, "user-1", report_json={"is_placeholder": True})
     with_claim = insert_analysis(match_id, "user-1")
     with_bet = insert_analysis(match_id, "user-1")
+    conservative = insert_analysis(
+        match_id,
+        "user-1",
+        report_json={"meta": {"risk_assessment": {"appetite": "conservative"}}},
+    )
     with SessionLocal() as session:
         session.add(UserClaim(analysis_id=UUID(with_claim), claim_text="private"))
         session.add(BetContext(analysis_id=UUID(with_bet), selection="1x2_home", user_odds=2))
         session.commit()
-    for minutes, analysis_id in enumerate([with_bet, with_claim, latest, older]):
+    for minutes, analysis_id in enumerate([conservative, with_bet, with_claim, latest, older]):
         set_created_at(analysis_id, now - timedelta(minutes=minutes))
 
     item = await board_item(client, guest_headers, seeded_match)
@@ -197,6 +202,13 @@ async def test_board_shows_the_latest_analysis_without_personal_data(
     assert item["has_analysis"] is True
     assert item["latest_analysis"]["analysis_id"] == latest
     assert item["latest_analysis"]["is_placeholder"] is True
+
+    # These say balanced, or nothing because the run ended without a risk assessment.
+    for minutes, risk in enumerate([{"appetite": "balanced"}, None], start=1):
+        shown = insert_analysis(match_id, "user-1", report_json={"meta": {"risk_assessment": risk}})
+        set_created_at(shown, now + timedelta(minutes=minutes))
+        item = await board_item(client, guest_headers, seeded_match)
+        assert item["latest_analysis"]["analysis_id"] == shown
 
 
 # --- Analyze ---
