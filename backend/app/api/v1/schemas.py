@@ -8,7 +8,7 @@ import json
 from typing import Annotated, Any, Literal, get_args
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 Selection = Literal[
     "1x2_home", "1x2_draw", "1x2_away", "ou25_over", "ou25_under", "btts_yes", "btts_no"
@@ -48,6 +48,13 @@ class AnalyzeRequest(BaseModel):
     depth_mode: DepthMode = "deep"
     bet_context: BetContextIn | None = None
     user_claim: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def bet_needs_a_deep_analysis(self) -> "AnalyzeRequest":
+        # Quick mode would ignore the bet without saying so.
+        if self.bet_context is not None and self.depth_mode == "quick":
+            raise ValueError("bet_context requires depth_mode='deep'")
+        return self
 
 
 class AnalyzeResponse(BaseModel):

@@ -37,6 +37,7 @@ def test_selections_are_the_markets_of_the_graph() -> None:
         {"depth_mode": "slow"},
         {"user_claim": "x" * 501},
         {"bet_context": {}},
+        {"bet_context": {"user_odds": 1.9}, "depth_mode": "quick"},
         {"bet_context": {"user_odds": 1.0}},
         {"bet_context": {"user_odds": 1000}},
         {"bet_context": {"user_odds": 2, "stake": 0}},

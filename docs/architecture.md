@@ -44,7 +44,7 @@ The graph takes a match and a selection (for example `1x2_home`) and explains wh
 | `quant` | Match, current odds, `team_form` | `quant_baseline` | No (XGBoost) |
 | `line_analyst` | Odds, news, quant baseline | `movement_analysis`, `citation_objects`, `precedents`, `related_news` | Deep |
 | `claim_analyst` | `user_claim` | `claim_analysis`; a stub for now | No |
-| `portfolio_risk` | `bet_context` | `portfolio_assessment`; a stub for now | No |
+| `portfolio_risk` | `bet_context`, odds, quant baseline, `user_profile` | `portfolio_assessment`, see [Portfolio risk](#portfolio-risk-bet-slip) | No |
 | `risk_manager` | Quant baseline, movement analysis, best current price, risk appetite | `risk_assessment` | Decision in code, explanation by the deep LLM |
 | `synthesizer` | Everything above | `final_report` | Numbers and citations in code, text by the deep LLM |
 | `quick_verdict` | Odds | `final_report` with `quick_mode_note` | Quick |
@@ -79,7 +79,7 @@ Quick mode compares the market's own probability with its best price, so it will
 ### How the numbers are computed
 
 - **Movement:** `(max - min) / min` for each bookmaker separately, and the largest one counts. Bookmakers have different margins, so comparing one with another would make a flat line look like a movement.
-- **Best price:** the highest of the bookmakers' latest prices. Older prices are no longer on offer. If the user states their own odds, those are used instead.
+- **Best price:** the highest of the bookmakers' latest prices. Older prices are no longer on offer. If the user states their own odds, those are used instead, except for a bet with several legs.
 - **Selection probability:** from the quant model for 1X2, and from the odds without the bookmaker margin for Over/Under and BTTS, which the model does not cover. If one of the three 1X2 prices is missing, the odds are used there too.
 - **Expected value:** `(probability * price - 1) * 100`.
 
@@ -112,6 +112,53 @@ How strict the VALUE rule is depends on the user's profile. The analysis itself 
 - So is the lower end of the `WAIT` range. If it followed the appetite, conservative users would get the milder WAIT for a losing price.
 - `RiskAssessment.appetite` records which limits applied, and is saved in `report_json.meta.risk_assessment`.
 - Quick mode does not use the profile.
+
+### Portfolio risk (bet slip)
+
+If the request has a `bet_context`, `portfolio_risk` assesses that bet. All of the math is in [`bet_slip.py`](../backend/app/services/bet_slip.py), without an LLM, so it is fast and gives the same result every time. The writer only puts the numbers into words.
+
+| Result | How it is computed |
+| --- | --- |
+| `ev_pct`, `ev_best_pct` | Expected value at the user's odds and at the best current price |
+| `value_lost_pct` | How far the user's odds are below the best current price; negative if they are better |
+| `kelly_fraction_raw` | `(p * b - (1 - p)) / b` with `b = odds - 1`; only with a positive expected value |
+| `kelly_fraction` | The raw value times 0.25 (conservative), 0.5 (balanced) or 1 (aggressive) |
+| `suggested_stake_pct` | `kelly_fraction`, but at most the profile's `max_exposure_pct` (0.02 without a profile) |
+| `suggested_stake_amount` | That share of 200, 1,000 or 5,000 for a small, medium or large bankroll |
+| `over_exposure` | The user's stake is above `max_exposure_pct`; needs a bankroll band |
+| `correlation_flags`, `mutually_exclusive` | Legs that influence each other, or cannot all win |
+
+`status` is one of:
+
+- `ok`: a single bet. Fields that cannot be computed are `null`, and `notes` says why.
+- `multi_partial`: a bet with legs, of which only the correlation was assessed.
+- `error`: the assessment failed. The analysis continues without it.
+- `skipped`: there was no bet. The routing prevents this.
+- `not_implemented`: only in analyses from before this feature.
+
+**Best price:** `current_best_odds` takes the highest of the bookmakers' latest prices, like `best_current_price` in `risk_manager`. The code exists twice because `bet_slip.py` does not import anything from the app. A test checks that they agree.
+
+**Stake and verdict:** the stake follows from the expected value alone, so it can exist although the verdict is `WAIT` or `TRAP_PASS`. The writer only gets to see it with `VALUE`. The saved assessment always has it.
+
+**Several legs:**
+
+- The user's odds are for all legs together, and the probability that all of them win is unknown. So there is no expected value or stake for the whole bet. Correlation is reported, but not turned into a number.
+- `risk_manager` judges only the analyzed selection, at the best current price. The combined odds times the probability of one leg would make almost every such bet look like great value.
+- If legs exclude each other, `risk_manager` changes the recommendation to `TRAP_PASS`.
+- A leg can name another `match_id`. It is then not checked for correlation. Without one, it belongs to the analyzed match.
+
+The directions of the correlation rules come from 3,504 results of five leagues (2023/24 and 2024/25). The ratio compares how often both happen with how often they would if they were independent:
+
+| Pair | Ratio | Pair | Ratio |
+| --- | --- | --- | --- |
+| Home / away win + over 2.5 | 1.17 / 1.15 | Home / away win + under 2.5 | 0.80 / 0.82 |
+| Home / away win + BTTS no | 1.17 / 1.16 | Home / away win + BTTS yes | 0.87 / 0.87 |
+| Draw + under 2.5 | 1.55 | Draw + over 2.5 | 0.53 |
+| Draw + BTTS yes | 1.38 | Draw + BTTS no | 0.53 |
+| Over 2.5 + BTTS yes | 1.44 | Over 2.5 + BTTS no | 0.45 |
+| Under 2.5 + BTTS no | 1.65 | Under 2.5 + BTTS yes | 0.48 |
+
+If the odds hardly moved, the graph stops with `NO_SIGNAL` before this node, so the bet is not assessed.
 
 ### What confidence means
 
@@ -152,7 +199,7 @@ A node never raises. It adds a message to `errors`, marks its trace entry as `er
 
 ### Where later branches plug in
 
-- `claim_analyst` and `portfolio_risk` get their logic in phase 5.
+- `claim_analyst` gets its logic in phase 5.
 
 ### How to run
 
@@ -511,6 +558,8 @@ flowchart LR
 
 The rate limit is checked last, so a request that cannot run does not use up the quota.
 
+A `bet_context` with `depth_mode: "quick"` is rejected with a 422, because quick mode would ignore the bet.
+
 ### Endpoints
 
 All paths start with `/api/v1`. "Any" means a guest or a signed-in user.
@@ -567,7 +616,9 @@ The board is visible to everyone, so it skips analyses that contain a user's own
 
 ### What is saved
 
-`analyses.report_json` has the fields of `FinalReport` at the top level, and `meta` with `trace`, `errors`, `movement`, `quant_baseline`, `risk_assessment`, `portfolio_assessment`, `claim_analysis`, `citation_objects`, `depth_mode`, `guardrail_flags`, `latency_ms` and `is_placeholder`. The user's bet and claim are also saved in `bet_contexts` and `user_claims`. A share link shows all of `report_json`, including the claim.
+`analyses.report_json` has the fields of `FinalReport` at the top level, and `meta` with `trace`, `errors`, `movement`, `quant_baseline`, `risk_assessment`, `portfolio_assessment`, `claim_analysis`, `citation_objects`, `depth_mode`, `guardrail_flags`, `latency_ms` and `is_placeholder`. `_persist_analysis` also saves the user's bet and claim in `bet_contexts` and `user_claims`. `meta.portfolio_assessment` is the full [assessment of the bet](#portfolio-risk-bet-slip), or `null` without one. It is not part of the `report` that `/analyze` returns, so read the saved analysis to get it.
+
+A share link shows all of `report_json`, including the claim and the assessment of the bet.
 
 ## Security (OIDC + guardrails)
 
@@ -588,7 +639,7 @@ The board is visible to everyone, so it skips analyses that contain a user's own
 - **Stored** in `user_profiles`: the user's ID, risk appetite, optional bankroll band, maximum exposure, bookmakers, leagues and default depth. No account data and no exact bankroll.
 - **Deleting** the profile also deletes the watchlist and the notifications through their foreign keys. Analyses stay, because `analyses.user_id` has no foreign key. Users delete those one by one.
 - **Guests** have no profile and get a 403.
-- **Who sees it:** only the user reads the profile. The one exception is the risk appetite, which is saved with an analysis and may be mentioned in its text, so anyone with the share link can see it. It is also the only profile field that the LLM receives.
+- **Who sees it:** only the user reads the profile. Two parts of it are saved with an analysis, may be mentioned in its text and are sent to the LLM: the risk appetite, and with a bet also the bankroll band and the stake as a share of the bankroll. Anyone with the share link can see them.
 
 ### Rate limits
 

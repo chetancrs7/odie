@@ -101,6 +101,15 @@ class Settings(BaseSettings):
     risk_aggressive_min_ev_pct: float = 1.0
     risk_aggressive_min_conf: float = 0.5
 
+    # Reserved for the bet slip. app/services/bet_slip.py has its own copy of these values, so
+    # changing them here has no effect yet.
+    kelly_conservative_multiplier: float = 0.25
+    kelly_balanced_multiplier: float = 0.5
+    kelly_aggressive_multiplier: float = 1.0
+    bankroll_small_representative: float = 200.0
+    bankroll_medium_representative: float = 1000.0
+    bankroll_large_representative: float = 5000.0
+
     # MCP server, through which the graph reads its data
     mcp_server_enabled: bool = True
     mcp_startup_timeout_seconds: int = 20
