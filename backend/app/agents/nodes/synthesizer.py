@@ -60,6 +60,9 @@ def _build_context(state: OdyxState, citations: list[dict[str, Any]]) -> str:
     for name in ("claim_analysis", "portfolio_assessment"):
         if state.get(name):
             sections[name] = to_json(state.get(name))
+    profile = state.get("user_profile")
+    if profile:
+        sections["user_profile"] = to_json({"risk_appetite": profile.get("risk_appetite")})
     return "\n\n".join(f"### {title}\n{body}" for title, body in sections.items())
 
 
