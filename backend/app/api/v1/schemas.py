@@ -8,7 +8,9 @@ import json
 from typing import Annotated, Any, Literal, get_args
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.core.config import get_settings
 
 Selection = Literal[
     "1x2_home", "1x2_draw", "1x2_away", "ou25_over", "ou25_under", "btts_yes", "btts_no"
@@ -251,6 +253,78 @@ class UserProfileOut(BaseModel):
     updated_at_iso: str | None = None
 
 
+# --- Watchlist ---
+class WatchlistItemIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    match_id: UUID
+    market: Selection
+    # Fraction: 0.05 is a move of 5% since the opening price. Stored with 3 decimals.
+    threshold_pct: float = Field(default=0.05, ge=0.005, le=0.5)
+    alert_on_verdict: bool = True
+
+
+class WatchlistItemUpdate(BaseModel):
+    """Fields that are missing or null stay the same. The match and market cannot change."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    threshold_pct: float | None = Field(default=None, ge=0.005, le=0.5)
+    alert_on_verdict: bool | None = None
+
+
+class WatchlistItemOut(BaseModel):
+    id: int
+    match_id: str
+    match_label: str
+    league: str
+    kickoff_iso: str
+    market: str
+    threshold_pct: float
+    alert_on_verdict: bool
+    last_notified_at_iso: str | None = None
+    # Null if there are no odds for the market
+    current_best_odds: str | None = None
+    opening_price: str | None = None
+    # In percent, unlike threshold_pct
+    movement_pct: float | None = None
+    # From the latest analysis by the board refresh, null if there is none
+    latest_verdict: str | None = None
+    latest_confidence: float | None = None
+    latest_ev_pct: float | None = None
+    latest_analysis_id: str | None = None
+    latest_share_token: str | None = None
+    latest_analysis_at_iso: str | None = None
+    created_at_iso: str
+
+
+class WatchlistListResponse(BaseModel):
+    items: list[WatchlistItemOut]
+    total: int
+    unread_notifications: int = 0
+
+
+# --- Notifications ---
+class NotificationOut(BaseModel):
+    id: int
+    # watchlist_move | verdict_change
+    type: str
+    payload: dict[str, Any]
+    read: bool
+    created_at_iso: str
+
+
+class NotificationListResponse(BaseModel):
+    items: list[NotificationOut]
+    # Number that fit the filter, on all pages
+    total: int
+    unread_count: int
+
+
+class ReadAllResponse(BaseModel):
+    updated: int
+
+
 # --- Internal ---
 class InternalIngestRequest(BaseModel):
     force_synthetic: bool = False
@@ -258,3 +332,30 @@ class InternalIngestRequest(BaseModel):
 
 class InternalIngestResponse(BaseModel):
     summary: dict[str, Any]
+
+
+class InternalRefreshBoardRequest(BaseModel):
+    window_hours: int = Field(
+        default_factory=lambda: get_settings().board_refresh_window_hours, ge=1, le=168
+    )
+    max_matches: int = Field(
+        default_factory=lambda: get_settings().board_refresh_max_matches, ge=1, le=50
+    )
+    force_synthetic: bool = False
+    skip_ingest: bool = False
+
+
+class InternalRefreshBoardResponse(BaseModel):
+    window_hours: int
+    max_matches: int
+    # All in the window, also those beyond max_matches
+    matches_found: int
+    matches_analyzed: int
+    analyses_created: int
+    alerts_fired: int
+    notifications_inserted: int
+    # Markets left out because their last analysis is recent
+    skipped_fresh: int = 0
+    ingested: dict[str, Any] | None = None
+    errors: list[str] = []
+    duration_ms: int

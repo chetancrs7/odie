@@ -62,6 +62,17 @@ def upsert_profile(db: Session, user_id: str, payload: UserProfileIn) -> UserPro
     return db.execute(query, execution_options={"populate_existing": True}).scalar_one()
 
 
+def ensure_profile_row(db: Session, user_id: str) -> UserProfile:
+    """Return the user's profile, and save one with the defaults if there is none."""
+    db.execute(
+        insert(UserProfile)
+        .values(user_id=user_id, **UserProfileIn().model_dump())
+        .on_conflict_do_nothing(index_elements=[UserProfile.user_id])
+    )
+    db.commit()
+    return db.get_one(UserProfile, user_id)
+
+
 def delete_profile(db: Session, user_id: str) -> bool:
     """Delete a profile and return whether there was one.
 
