@@ -13,10 +13,10 @@ from fastapi import FastAPI
 from sqlalchemy import delete, update
 
 from app.api.v1.schemas import AnalyzeRequest
-from app.core.auth import Principal
+from app.core.auth import Principal, get_current_principal
 from app.core.config import get_settings
 from app.core.rate_limit import reset_all
-from app.db.models import Analysis, Match, NewsItem, OddsTick
+from app.db.models import Analysis, Match, NewsItem, OddsTick, UserProfile
 from app.db.session import SessionLocal
 from app.mcp_server.client import _reset_for_testing
 from app.services.analysis_runner import AnalysisResult, Emit
@@ -64,6 +64,25 @@ async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
+
+
+@pytest.fixture
+def signed_in_principal(db_available: None) -> Iterator[Principal]:
+    """A signed-in user, whose profile is removed after the test."""
+    yield Principal(
+        subject="test-user-profile-1", is_guest=False, roles=["user"], token_type="oidc"
+    )
+    with SessionLocal() as session:
+        # Also deletes the watchlist and the notifications.
+        session.execute(delete(UserProfile).where(UserProfile.user_id.like("test-user-profile-%")))
+        session.commit()
+
+
+@pytest.fixture
+def as_user(app: FastAPI, signed_in_principal: Principal) -> Principal:
+    """Make every request come from the signed-in user. The app fixture undoes it."""
+    app.dependency_overrides[get_current_principal] = lambda: signed_in_principal
+    return signed_in_principal
 
 
 async def new_guest(client: httpx.AsyncClient) -> tuple[dict[str, str], str]:
