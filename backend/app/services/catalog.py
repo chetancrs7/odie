@@ -11,6 +11,7 @@ from sqlalchemy import ColumnElement, exists, func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.agents.state import MARKET_GROUPS
+from app.core.config import get_settings
 from app.db.models import Analysis, BetContext, Match, OddsTick, UserClaim
 
 ALL_MARKETS = [market for markets in MARKET_GROUPS.values() for market in markets]
@@ -74,7 +75,7 @@ def _summary_without_prices(n_ticks: int) -> dict[str, Any]:
     return {**dict.fromkeys(names), "direction": "flat", "n_ticks": n_ticks}
 
 
-def _ticks_by_match(
+def ticks_by_match(
     db: Session, match_ids: Sequence[UUID]
 ) -> dict[str, dict[str, list[dict[str, Any]]]]:
     """Return ticks per match and market, oldest first."""
@@ -125,7 +126,7 @@ def odds_summary_for_matches(
     """Return the best current price and the movement, per match and market."""
     return {
         match_id: {market: _market_summary(refs) for market, refs in markets.items()}
-        for match_id, markets in _ticks_by_match(db, match_ids).items()
+        for match_id, markets in ticks_by_match(db, match_ids).items()
     }
 
 
@@ -230,7 +231,7 @@ def get_match_detail(db: Session, match_id: UUID) -> dict[str, Any] | None:
     match = db.get(Match, match_id)
     if match is None:
         return None
-    markets = _ticks_by_match(db, [match_id]).get(str(match_id), {})
+    markets = ticks_by_match(db, [match_id]).get(str(match_id), {})
     return {
         **_match_fields(match),
         "odds_summary": {market: _market_summary(refs) for market, refs in markets.items()},
@@ -240,10 +241,10 @@ def get_match_detail(db: Session, match_id: UUID) -> dict[str, Any] | None:
 
 # --- Board ---
 def get_board(db: Session, *, window_hours: int = 48, limit: int = 50) -> list[dict[str, Any]]:
-    """Return the next matches, each with its latest analysis.
+    """Return the next matches, each with its latest analysis of the board's market.
 
-    Everyone sees the board, so it leaves out analyses that contain a user's own bet or claim,
-    or that were judged by another risk appetite than the balanced one.
+    Everyone sees the board, so it only shows analyses by the board refresh ("system") and the
+    sample data (no user). The filters for bets, claims and appetites are a second safeguard.
     """
     now = datetime.now(UTC)
     matches = db.scalars(
@@ -263,6 +264,8 @@ def get_board(db: Session, *, window_hours: int = 48, limit: int = 50) -> list[d
         select(Analysis, position.label("position"))
         .where(
             Analysis.match_id.in_([match.id for match in matches]),
+            Analysis.user_id.is_(None) | (Analysis.user_id == "system"),
+            Analysis.market == get_settings().board_refresh_default_market,
             ~exists().where(BetContext.analysis_id == Analysis.id),
             ~exists().where(UserClaim.analysis_id == Analysis.id),
             # Sample data and quick analyses do not have the field.

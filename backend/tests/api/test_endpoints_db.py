@@ -181,20 +181,25 @@ async def test_board_shows_the_latest_analysis_without_personal_data(
 ) -> None:
     match_id = seeded_match["match_id"]
     now = datetime.now(UTC)
-    older = insert_analysis(match_id, "user-1")
-    latest = insert_analysis(match_id, "user-1", report_json={"is_placeholder": True})
-    with_claim = insert_analysis(match_id, "user-1")
-    with_bet = insert_analysis(match_id, "user-1")
+    older = insert_analysis(match_id, "system")
+    # Sample data has no user.
+    latest = insert_analysis(match_id, None, report_json={"is_placeholder": True})
+    personal = insert_analysis(match_id, "user-1")
+    guest = insert_analysis(match_id, "guest:1")
+    other_market = insert_analysis(match_id, "system", market="ou25_over")
+    with_claim = insert_analysis(match_id, "system")
+    with_bet = insert_analysis(match_id, "system")
     conservative = insert_analysis(
         match_id,
-        "user-1",
+        "system",
         report_json={"meta": {"risk_assessment": {"appetite": "conservative"}}},
     )
     with SessionLocal() as session:
         session.add(UserClaim(analysis_id=UUID(with_claim), claim_text="private"))
         session.add(BetContext(analysis_id=UUID(with_bet), selection="1x2_home", user_odds=2))
         session.commit()
-    for minutes, analysis_id in enumerate([conservative, with_bet, with_claim, latest, older]):
+    hidden = [conservative, with_bet, with_claim, other_market, guest, personal]
+    for minutes, analysis_id in enumerate([*hidden, latest, older]):
         set_created_at(analysis_id, now - timedelta(minutes=minutes))
 
     item = await board_item(client, guest_headers, seeded_match)
@@ -205,7 +210,7 @@ async def test_board_shows_the_latest_analysis_without_personal_data(
 
     # These say balanced, or nothing because the run ended without a risk assessment.
     for minutes, risk in enumerate([{"appetite": "balanced"}, None], start=1):
-        shown = insert_analysis(match_id, "user-1", report_json={"meta": {"risk_assessment": risk}})
+        shown = insert_analysis(match_id, "system", report_json={"meta": {"risk_assessment": risk}})
         set_created_at(shown, now + timedelta(minutes=minutes))
         item = await board_item(client, guest_headers, seeded_match)
         assert item["latest_analysis"]["analysis_id"] == shown
