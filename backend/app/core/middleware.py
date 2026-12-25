@@ -8,6 +8,7 @@ from fastapi import Request
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.core.context import reset_request_id, set_request_id
 from app.core.errors import internal_error_response
 from app.core.logging import get_logger
 
@@ -31,6 +32,7 @@ class RequestContextMiddleware:
         given = Headers(scope=scope).get("x-request-id", "")
         request_id = given if SAFE_REQUEST_ID.fullmatch(given) else uuid4().hex
         scope.setdefault("state", {})["request_id"] = request_id
+        token = set_request_id(request_id)
         started = time.perf_counter()
         status: int | None = None
 
@@ -59,6 +61,7 @@ class RequestContextMiddleware:
                 status,
                 (time.perf_counter() - started) * 1000,
             )
+            reset_request_id(token)
 
 
 def get_request_id(request: Request) -> str:
