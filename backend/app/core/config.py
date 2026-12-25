@@ -111,6 +111,15 @@ class Settings(BaseSettings):
     claim_timeline_window_hours: int = 24
     claim_news_max_age_hours: int = 48
 
+    # Board refresh: which matches it covers, how many of them (3 LLM calls per market), the
+    # market shown on the board, and how old an analysis must be to be repeated.
+    board_refresh_window_hours: int = 24
+    board_refresh_max_matches: int = 8
+    board_refresh_default_market: str = "1x2_home"
+    board_refresh_skip_if_fresh_minutes: int = 30
+    # Minimum time between two alerts for the same watchlist item
+    watchlist_notify_cooldown_minutes: int = 60
+
     # Reserved for the bet slip. app/services/bet_slip.py has its own copy of these values, so
     # changing them here has no effect yet.
     kelly_conservative_multiplier: float = 0.25
