@@ -205,6 +205,24 @@ The first run downloads two models (about 90 MB and 80 MB) to `~/.cache/huggingf
 
 ## Evaluation
 
+There are two levels. The deterministic evals check the rules that decide without an LLM: verdicts, risk appetite, bet slips, Kelly stakes, correlations, claims, guardrails and the routing of the graph. They need no database, network or key, and CI runs them in a job of their own, `evals`. The LLM evals run the real graph on 4 scenarios, and a judge model grades the texts. They cost tokens, so they only run with `RUN_LLM_EVAL=1` and a `GROQ_API_KEY`, and never in CI.
+
+```bash
+make evals                  # deterministic evals with pytest
+make evals-report           # the same as a table
+make evals-llm              # also grades real answers; needs GROQ_API_KEY
+make build-eval-dataset     # regenerates backend/evals/full_eval_dataset.json
+make evals-write-baseline   # saves the results to backend/evals/baseline_scores.json
+```
+
+Current deterministic pass rate: 31/31.
+
+`tests/evals/test_regression.py` compares every run with the committed baseline. It fails if a scenario that passed before now fails, or if the pass rate drops by more than `EVAL_REGRESSION_MAX_DROP` (0.05). Write and commit a new baseline after changing the scenarios.
+
+For latency, tokens and estimated cost per scenario, run `uv run python -m scripts.run_evals --with-llm` in `backend/`. [The architecture notes](docs/architecture.md#full-pipeline-evaluation) describe the scenarios and the metrics.
+
+### Retrieval
+
 The evals measure whether the search finds the right items (hit@k and precision) and whether the line analyst's reasoning stays true to its context (faithfulness, graded by an LLM). With real embeddings in the database:
 
 ```bash
@@ -214,7 +232,7 @@ make eval-rag-llm   # also grades the answers; needs GROQ_API_KEY
 
 The dataset is `backend/evals/rag_dataset.json`. Rebuild it with `make build-rag-dataset` after changing the seed data.
 
-Retrieval on the seed data: 70% of the related news is correct (random picks: 15%), but only 12% of the precedents (random picks: 17%). [The architecture notes](docs/architecture.md#evaluation-deepeval) explain why.
+Retrieval on the seed data: 70% of the related news is correct (random picks: 15%), but only 12% of the precedents (random picks: 17%). [The architecture notes](docs/architecture.md#rag-evaluation) explain why.
 
 Answer quality: <!-- REPLACE WITH RESULTS -->
 
@@ -461,7 +479,7 @@ uv lock
 
 ## Current state
 
-The repo skeleton, local Docker stack, CI, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, the HTTP API with guest access, event streams, saved analyses, risk profiles, bet slips, claim checks and a watchlist with alerts, and a placeholder home page. The web app does not use the API yet and has no login.
+The repo skeleton, local Docker stack, CI, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, evals of the whole pipeline with a baseline, the HTTP API with guest access, event streams, saved analyses, risk profiles, bet slips, claim checks and a watchlist with alerts, and a placeholder home page. The web app does not use the API yet and has no login.
 
 ## Roadmap
 
