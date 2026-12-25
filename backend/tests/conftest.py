@@ -8,6 +8,10 @@ os.environ.setdefault("GUEST_TOKEN_SECRET", "test-guest-secret")
 os.environ.setdefault("INTERNAL_API_TOKEN", "test-internal-token")
 os.environ.setdefault("DEV_AUTH_BYPASS_USER", "")
 os.environ.setdefault("MCP_SERVER_ENABLED", "true")
+# Not setdefault: tests must never send traces to a real project.
+os.environ["LANGFUSE_ENABLED"] = "false"
+os.environ["LANGFUSE_PUBLIC_KEY"] = ""
+os.environ["LANGFUSE_SECRET_KEY"] = ""
 
 # ruff: noqa: E402
 from collections.abc import Callable, Iterator
