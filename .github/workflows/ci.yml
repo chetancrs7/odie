@@ -59,6 +59,33 @@ jobs:
           # Stops the football data script from downloading anything.
           QUANT_SKIP_NETWORK: "1"
 
+  # Without a database or a Groq key: the tests that need an LLM skip themselves.
+  evals:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      UV_PYTHON: "3.11"
+      APP_ENV: local
+      QUANT_SKIP_NETWORK: "1"
+      GUEST_TOKEN_SECRET: test-guest-secret
+      INTERNAL_API_TOKEN: test-internal-token
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --locked
+      - name: Run deterministic evals
+        run: uv run pytest tests/evals/ -v
+      - name: Print eval report
+        run: uv run python -m scripts.run_evals
+
   frontend:
     runs-on: ubuntu-latest
     defaults:

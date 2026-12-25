@@ -149,6 +149,14 @@ class Settings(BaseSettings):
     rag_eval_dataset_path: str = "evals/rag_dataset.json"
     rag_faithfulness_threshold: float = 0.7
 
+    # Evals of the whole pipeline. The paths are relative to backend/.
+    eval_dataset_path: str = "evals/full_eval_dataset.json"
+    eval_baseline_path: str = "evals/baseline_scores.json"
+    # How far the pass rate may fall below the baseline (0.05 is 5 percentage points)
+    eval_regression_max_drop: float = 0.05
+    # Score that the LLM-graded metrics need
+    eval_llm_judge_threshold: float = 0.7
+
     # Auth (Keycloak OIDC)
     oidc_issuer: str = "http://localhost:8080/realms/odie"
     oidc_audience: str = "odie-web"

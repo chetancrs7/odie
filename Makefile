@@ -15,6 +15,7 @@ ODDS_API_KEY ?= PLACEHOLDER_SET_ME
 	mcp-run mcp-inspect-list mcp-inspect-call \
 	api-dev api-docs refresh-board-local \
 	build-rag-dataset eval-rag eval-rag-llm \
+	build-eval-dataset evals evals-llm evals-write-baseline evals-report \
 	ci clean
 
 # --- Local stack ---
@@ -196,6 +197,26 @@ eval-rag:
 # Also grades the line analyst's answers. Needs GROQ_API_KEY.
 eval-rag-llm:
 	cd backend && uv run python -m scripts.eval_rag --with-llm
+
+# --- Evals of the whole pipeline ---
+# Writes backend/evals/full_eval_dataset.json from the list in the script.
+build-eval-dataset:
+	cd backend && uv run python -m scripts.build_full_eval_dataset
+
+# No database, network or LLM.
+evals:
+	cd backend && uv run pytest tests/evals/ -v -m "not llm_eval"
+
+# Also runs the graph with real LLMs and grades its texts. Needs GROQ_API_KEY.
+evals-llm:
+	cd backend && RUN_LLM_EVAL=1 uv run pytest tests/evals/ -v
+
+# Later runs are compared with this file. Commit it.
+evals-write-baseline:
+	cd backend && uv run python -m scripts.run_evals --write-baseline
+
+evals-report:
+	cd backend && uv run python -m scripts.run_evals
 
 # --- Aggregates ---
 ci: backend-lint backend-test frontend-lint frontend-build

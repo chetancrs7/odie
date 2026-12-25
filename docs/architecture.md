@@ -843,9 +843,13 @@ Guests are also counted per IP address, because a new token would otherwise rese
 
 ## Observability (Langfuse)
 
-## Evaluation (DeepEval)
+## Evaluation (full pipeline)
 
-### Dataset
+### RAG evaluation
+
+This part covers the search for precedents and news, and what the line analyst makes of the results. `scripts/eval_rag.py` runs it.
+
+#### Dataset
 
 `backend/evals/rag_dataset.json` holds 8 matches with the results that a good search would return. `make build-rag-dataset` creates it with rules that never use the search:
 
@@ -854,7 +858,7 @@ Guests are also counted per IP address, because a new token would otherwise rese
 
 These labels are rough: falling odds are not always sharp money. The dataset contains database IDs. The seed creates the same IDs in every fresh or reset database, so the file only has to be built again when the data changes.
 
-### Two modes
+#### Two modes
 
 | | `make eval-rag` | `make eval-rag-llm` |
 | --- | --- | --- |
@@ -870,7 +874,7 @@ These labels are rough: falling odds are not always sharp money. The dataset con
 
 With fast embeddings the search finds nothing, so `make eval-rag` fails and says why.
 
-### Results on the seed data
+#### Results on the seed data
 
 With real embeddings and reranking:
 
@@ -883,14 +887,102 @@ Without reranking, the precision is 0.55 for news and stays the same for precede
 
 The news search works. The precedent search is no better than chance at finding the right type: the query shares most words with one template of the seed data, which describes falling home odds. More varied precedents, or a filter by direction, should help.
 
-### The judge
+#### The judge
 
 `GroqJudge` in `rag/eval_judge.py` passes DeepEval's prompts to the model in `GROQ_MODEL_JUDGE`, with temperature 0. Small models can give unreliable faithfulness scores. If the scores vary a lot between runs, use a larger model there. DeepEval's telemetry is turned off.
 
-### In CI
+#### In CI
 
 CI runs the pipeline on the dataset with a mock MCP client and a fake LLM, and checks that every citation points to a retrieved item. Real grading only runs with `RUN_RAG_EVAL=1` and a Groq key:
 
 ```bash
 RUN_RAG_EVAL=1 make backend-test
 ```
+
+### Full-pipeline evaluation
+
+This part covers what every node and personalization feature decides, so that a change in the rules is noticed in CI. A second, optional pass grades the LLMs' texts and tracks latency and cost.
+
+| File (in `backend/`) | Purpose |
+| --- | --- |
+| `app/agents/evals/dataset.py` | Format, loading and validation of the scenarios |
+| `app/agents/evals/deterministic.py` | Runs scenarios against the rules, without I/O |
+| `app/agents/evals/metrics.py` | DeepEval metrics for Odie's own texts |
+| `scripts/build_full_eval_dataset.py` | The scenarios. Writes the dataset |
+| `scripts/run_evals.py` | Report, baseline and the LLM pass |
+| `evals/full_eval_dataset.json` | The dataset, generated and committed |
+| `evals/baseline_scores.json` | The results to compare with, committed |
+| `tests/evals/` | The same checks in pytest |
+
+#### Scenarios
+
+| Category | Calls | Example |
+| --- | --- | --- |
+| `verdict` | `risk_manager._compute_risk` | `verdict_sharp_value_balanced` |
+| `appetite` | The same, once per appetite | `appetite_split_balanced_vs_conservative` |
+| `bet_slip` | `bet_slip.assess_portfolio` | `bet_slip_single_value_over_exposure` |
+| `claim` | `filter_relevant_news`, `compute_timeline`, `classify_claim` | `claim_already_priced_in_after_news` |
+| `guardrails` | `guardrails.check_user_claim` | `guardrail_blocks_injection` |
+| `routing` | The `route_after_*` functions of `graph.py` | `routing_claim_before_portfolio` |
+| `correlation` | `bet_slip.detect_correlations` | `correlation_mutually_exclusive_1x2` |
+| `kelly` | `compute_kelly_raw`, `compute_kelly_scaled`, `compute_suggested_stake_pct` | `kelly_balanced_capped_by_exposure` |
+
+The expected values were worked out by hand from the rules. A scenario may only use the expected fields of its category, because a misspelled one would compare nothing and always pass. Numbers may differ by 0.01, fractions of the bankroll by 0.0001.
+
+#### Deterministic flow
+
+```text
+full_eval_dataset.json
+  -> load and validate
+  -> per scenario: pick the check by category -> call the rules -> compare with `expected`
+  -> ScenarioResult (passed, detail, actual)
+  -> summary (pass rate, per category)
+  -> compare with baseline_scores.json
+```
+
+An exception inside a scenario counts as a failure of that scenario. Scenarios with `skip: true` do not count.
+
+#### Baseline
+
+The baseline stores whether each scenario passed, and the pass rate. `test_regression.py` fails if a scenario that passed before now fails, or if the pass rate falls by more than `EVAL_REGRESSION_MAX_DROP` (0.05). The second rule catches new scenarios that fail. Without a baseline file the test is skipped. Only `make evals-write-baseline` writes the file, never a test or CI.
+
+#### LLM-judge flow
+
+It needs `RUN_LLM_EVAL=1` for the tests (`make evals-llm`) or `--with-llm` for the report, and a `GROQ_API_KEY` for both. Each scenario runs through the real graph and the real LLMs. The odds, news, probabilities and the user's profile come from the scenario, so neither the MCP server nor a database is needed. If an LLM call fails, the run counts as broken, because the nodes' fallback texts would be graded otherwise.
+
+| Metric | Question | Bar |
+| --- | --- | --- |
+| `AnswerRelevancyMetric` | Is the report about the question? | `EVAL_LLM_JUDGE_THRESHOLD` (0.7) |
+| `FaithfulnessMetric` | Does it contradict the context? | The same |
+| `ReasoningQualityMetric` | Does it explain the expected verdict? | The same |
+| `ClaimReasoningMetric` | Does the claim check explain its status, with the right numbers? | The same |
+| `CalibrationLanguageMetric` | Does it avoid promising an outcome? | 0.5 |
+
+`CalibrationLanguageMetric` gives 0 to phrases that the output guardrail knows, without asking the judge. A judge's answer without a usable score counts as 0.
+
+#### Latency and cost
+
+Latency is the time of the whole graph. Tokens are counted per model, without those of the judge:
+
+```text
+cost in USD = (input tokens * input price + output tokens * output price) / 1,000,000
+```
+
+| Model | Input | Output |
+| --- | --- | --- |
+| `openai/gpt-oss-120b` | 0.33 | 0.71 |
+| `openai/gpt-oss-20b` | 0.17 | 0.36 |
+| Any other | 0.59 | 0.79 |
+
+The first two are [Groq's prices](https://console.groq.com/docs/models) of 2026-12-26 in USD per million tokens. The last row is a higher rate, assumed for Llama 3.3 70B, so that the estimate is rather too high. The prices are constants in `run_evals.py`, so the estimates are wrong once Groq changes them.
+
+#### In CI
+
+The `evals` job runs `tests/evals/` and prints the report, without a database or a key. The LLM tests skip themselves there. Fake LLMs check that the graph reaches the expected verdicts with the scenarios' data.
+
+#### Limitations
+
+- The deterministic scenarios say nothing about the quality of the LLMs' texts.
+- The LLM pass needs a key and a network. Its scores vary between runs.
+- The baseline covers the deterministic scenarios only, not the judge's scores.
+- The thresholds come from the settings, so changed `RISK_*` or `MOVEMENT_*` variables can make scenarios fail.
