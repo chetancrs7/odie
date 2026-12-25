@@ -594,6 +594,8 @@ The rate limit is checked last, so a request that cannot run does not use up the
 
 A `bet_context` or a `user_claim` with `depth_mode: "quick"` is rejected with a 422, because quick mode would ignore them.
 
+A `user_estimate` also needs deep mode. The runner saves it in `user_estimates` and as `meta.user_estimate` in the report. It is not part of the graph's state, so it cannot affect the verdict. The result is filled in [later](#feedback-gut-check--calibration).
+
 The guardrail step runs `check_user_claim` in `analyze.py`. It blocks the claim or cleans it up before the graph runs, and `claim_analyst` checks it again.
 
 ### Endpoints
@@ -619,6 +621,11 @@ All paths start with `/api/v1`. "Any" means a guest or a signed-in user.
 | GET | `/analyses/share/{token}` | open | One analysis by its share link |
 | POST | `/analyses/{id}/share` | signed-in owner | Replace the share link |
 | DELETE | `/analyses/{id}` | signed-in owner | Delete an analysis |
+| POST | `/analyses/{id}/feedback` | signed-in, own or public analysis | Save feedback |
+| GET | `/analyses/{id}/feedback` | signed-in, own or public analysis | The caller's feedback, or null |
+| DELETE | `/analyses/{id}/feedback` | signed-in, own or public analysis | Delete the caller's feedback; can be repeated |
+| GET | `/me/calibration` | signed-in | Estimates compared with results, and feedback counts |
+| GET | `/me/reliability` | signed-in | Verdicts rated as right, `group_by` league or market |
 | GET | `/watchlist` | signed-in | Watched markets with current odds and the latest verdict |
 | POST | `/watchlist` | signed-in | Watch a market; 409 if already watched |
 | PATCH | `/watchlist/{id}` | signed-in | Change the threshold or the verdict alerts |
@@ -629,6 +636,7 @@ All paths start with `/api/v1`. "Any" means a guest or a signed-in user.
 | DELETE | `/notifications/{id}` | signed-in | Delete one; can be repeated |
 | POST | `/internal/ingest` | `X-Internal-Token` | Fetch and store current odds |
 | POST | `/internal/refresh-board` | `X-Internal-Token` | Refresh the board and send alerts |
+| POST | `/internal/settle-estimates` | `X-Internal-Token` | Save the results for users' estimates |
 
 An odds history of several markets has one summary per market in `summaries`. Its `summary` then holds only the number of ticks, because prices of different markets do not compare.
 
@@ -661,11 +669,11 @@ The board is visible to everyone, so it only shows analyses of `BOARD_REFRESH_DE
 
 ### What is saved
 
-`analyses.report_json` has the fields of `FinalReport` at the top level, and `meta` with `trace`, `errors`, `movement`, `quant_baseline`, `risk_assessment`, `portfolio_assessment`, `claim_analysis`, `citation_objects`, `depth_mode`, `guardrail_flags`, `latency_ms` and `is_placeholder`. `_persist_analysis` also saves the user's bet and claim in `bet_contexts` and `user_claims`. `meta.portfolio_assessment` is the full [assessment of the bet](#portfolio-risk-bet-slip), or `null` without one. It is not part of the `report` that `/analyze` returns, so read the saved analysis to get it.
+`analyses.report_json` has the fields of `FinalReport` at the top level, and `meta` with `trace`, `errors`, `movement`, `quant_baseline`, `risk_assessment`, `portfolio_assessment`, `claim_analysis`, `citation_objects`, `depth_mode`, `guardrail_flags`, `latency_ms`, `user_estimate` and `is_placeholder`. `_persist_analysis` also saves the user's bet, claim and estimate in `bet_contexts`, `user_claims` and `user_estimates`. `meta.portfolio_assessment` is the full [assessment of the bet](#portfolio-risk-bet-slip), or `null` without one. It is not part of the `report` that `/analyze` returns, so read the saved analysis to get it.
 
 `user_claims` holds the result of the claim check: `verdict_text` is the status, and `evidence` is the list of matched news and similar past movements. `priced_in` is true for `already_priced_in` and `partially_priced_in`, false for `not_priced_in`, and NULL otherwise. The whole analysis is in `meta.claim_analysis`.
 
-A share link shows all of `report_json`, including the claim and the assessment of the bet.
+A share link shows all of `report_json`, including the claim, the estimate and the assessment of the bet.
 
 ## Watchlist & notifications
 
@@ -725,6 +733,61 @@ Both types have `watchlist_id`, `match_id`, `match_label`, `league`, `market`, `
 - **The request stays open** until the refresh is done, which can take minutes. A proxy in front of the API must allow that.
 - In-app only, no email or push.
 
+## Feedback, gut-check & calibration
+
+Signed-in users can rate an analysis (`useful`, `verdict_right`, `note`) and send their own probability with a deep analysis (`user_estimate`). Two endpoints evaluate this per user: calibration scores the estimates against the results, and reliability shows how often the user rated Odie's verdict as right. The endpoints are listed under [Request + SSE flow](#endpoints).
+
+```
+POST /analyze {user_estimate: 0.65}
+  `-- analysis_runner --> user_estimates (actual_outcome NULL)
+                             ^
+POST /internal/settle-estimates sets actual_outcome
+                             |
+GET /me/calibration <--------+-- buckets + Brier score
+
+POST /analyses/{id}/feedback --> feedback --> GET /me/calibration (counts)
+                                          `-> GET /me/reliability (accuracy)
+```
+
+[`feedback_service.py`](../backend/app/services/feedback_service.py) saves and counts feedback, [`calibration_service.py`](../backend/app/services/calibration_service.py) holds the math and the settlement.
+
+### Feedback rules
+
+- **Access:** the user's own analyses and the public ones, which are those of the board refresh (`user_id = 'system'`) and sample data (no `user_id`). Any other analysis is a 404, the same as one that does not exist.
+- **One row per analysis and user.** Migration `0004` adds a partial unique index on `(analysis_id, user_id) WHERE user_id IS NOT NULL`, and the same for `user_estimates`. Saving is a single `INSERT ... ON CONFLICT DO UPDATE`, so two requests at once cannot create two rows.
+- **Saving replaces everything** except the ID and `created_at`. Fields that are left out become null.
+
+### Calibration math
+
+An outcome is the result of the market, and `SELECTION_WIN_MAP` says whether the selection won:
+
+| Market | Outcomes | Wins |
+| --- | --- | --- |
+| `1x2_home`, `1x2_draw`, `1x2_away` | `home`, `draw`, `away` | The one in the name |
+| `ou25_over`, `ou25_under` | `over`, `under` | The one in the name |
+| `btts_yes`, `btts_no` | `yes`, `no` | The one in the name |
+
+- **Counts:** `pending` has no outcome yet, `unmapped` has one that does not fit the market, such as `home` for `ou25_over`. The rest is `settled`, and only those are scored.
+- **Buckets:** 10, from `0.0-0.1` to `0.9-1.0`. The index is `min(9, max(0, int(estimate * 10)))`, so 0.7 belongs to `0.7-0.8`. Each has `count`, `mean_estimate`, `actual_win_rate` and `gap`, which is the win rate minus the mean estimate. A negative gap means that the user was too confident.
+- **Brier score:** the mean of `(estimate - won)²`, with `won` as 1 or 0. 0 is perfect, and always saying 50% gives 0.25.
+- All numbers are rounded to 4 decimals.
+
+### Reliability
+
+Accuracy is the share of `verdict_right = true` among the user's answers to that question, grouped by the match's league or the analysis's market. Feedback without that answer is left out. It is the user's opinion and is not compared with results.
+
+### Settlement
+
+`POST /internal/settle-estimates` takes up to 200 pairs of `analysis_id` and `actual_outcome`. It only fills in estimates without an outcome, so a job can repeat it safely. `updated` counts the estimates that changed, and unknown analyses are ignored.
+
+### Limits
+
+- **Results are not fetched automatically.** A future job has to call the settlement endpoint.
+- **A wrong result stays.** The endpoint does not check whether the outcome fits the market and never overwrites one. Correct mistakes in the database.
+- **Deleting an analysis** also deletes its feedback and estimate, so both disappear from the statistics.
+- **Per user only.** There is no calibration across users or of Odie itself. With few settled estimates, the win rate of a bucket says little.
+- **Guests** can send an estimate, which is saved under their temporary ID, but they cannot see a calibration or give feedback.
+
 ## Security (OIDC + guardrails)
 
 ### Who is calling
@@ -743,7 +806,8 @@ Both types have `watchlist_id`, `match_id`, `match_label`, `league`, `market`, `
 
 - **Stored** in `user_profiles`: the user's ID, risk appetite, optional bankroll band, maximum exposure, bookmakers, leagues and default depth. No account data and no exact bankroll.
 - **Watching a market** saves a profile with the defaults if there is none, because `watchlist` refers to it.
-- **Deleting** the profile also deletes the watchlist and the notifications through their foreign keys. Analyses stay, because `analyses.user_id` has no foreign key. Users delete those one by one.
+- **Deleting** the profile also deletes the watchlist and the notifications through their foreign keys. Analyses stay, because `analyses.user_id` has no foreign key. Users delete those one by one, which also deletes the feedback and the estimate that belong to them.
+- **Feedback** is only shown to the user who wrote it. A `user_estimate` is saved with the analysis, so anyone with the share link can see it. It is not sent to the LLM.
 - **Guests** have no profile and get a 403.
 - **Who sees it:** only the user reads the profile. Two parts of it are saved with an analysis, may be mentioned in its text and are sent to the LLM: the risk appetite, and with a bet also the bankroll band and the stake as a share of the bankroll. Anyone with the share link can see them.
 

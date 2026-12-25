@@ -250,13 +250,18 @@ curl -N -X POST localhost:8000/api/v1/analyze/stream \
 | --- | --- |
 | `GET /matches`, `/matches/{id}`, `/matches/{id}/odds` | Matches and odds |
 | `GET /board` | The next matches with their latest analysis |
-| `POST /analyze`, `/analyze/stream` | Run an analysis, optionally of [your own bet](#bet-slip) or [something you heard](#claim-check) |
+| `POST /analyze`, `/analyze/stream` | Run an analysis, optionally of [your own bet](#bet-slip) or [something you heard](#claim-check), or with [your own estimate](#feedback-gut-check--calibration) |
 | `GET /analyses`, `/analyses/{id}`, `/analyses/share/{token}` | Saved analyses |
 | `POST /analyses/{id}/share`, `DELETE /analyses/{id}` | New share link, delete (signed-in owner) |
+| `POST /analyses/{id}/feedback` | Save feedback: `useful`, `verdict_right`, `note` (signed-in) |
+| `GET /analyses/{id}/feedback` | Your feedback on an analysis, or null (signed-in) |
+| `DELETE /analyses/{id}/feedback` | Delete your feedback; can be repeated (signed-in) |
 | `POST /guest-token`, `GET /me` | Tokens |
 | `GET /me/profile` | Profile, or the defaults if none was saved (signed-in) |
 | `PUT /me/profile` | Replace the profile (signed-in) |
 | `DELETE /me/profile` | Delete the profile; analyses are kept (signed-in) |
+| `GET /me/calibration` | Your estimates compared with the results, and your feedback counts (signed-in) |
+| `GET /me/reliability` | How often you rated verdicts as right; `group_by=league` or `market` (signed-in) |
 | `GET /watchlist` | Watched markets with current odds and the latest verdict (signed-in) |
 | `POST /watchlist` | Watch a market of a match (signed-in) |
 | `PATCH /watchlist/{id}` | Change `threshold_pct` or `alert_on_verdict` (signed-in) |
@@ -266,8 +271,9 @@ curl -N -X POST localhost:8000/api/v1/analyze/stream \
 | `DELETE /notifications/{id}` | Delete one (signed-in) |
 | `POST /internal/ingest` | Fetch odds, for scheduled jobs (`X-Internal-Token`) |
 | `POST /internal/refresh-board` | Refresh the board and send [alerts](#watchlist--alerts), for scheduled jobs (`X-Internal-Token`) |
+| `POST /internal/settle-estimates` | Save the results for users' estimates, for scheduled jobs (`X-Internal-Token`) |
 
-Analyses need `GROQ_API_KEY`; without it, reports have no text from the LLM. Feedback has no endpoints yet.
+Analyses need `GROQ_API_KEY`; without it, reports have no text from the LLM.
 
 The architecture notes describe [the event stream](docs/architecture.md#request--sse-flow) and [security](docs/architecture.md#security-oidc--guardrails).
 
@@ -363,6 +369,39 @@ make refresh-board-local
 - `ODIE_INTERNAL_TOKEN`: the `INTERNAL_API_TOKEN` of the API
 
 Without them every scheduled run fails. Until the API is deployed, you can disable the workflow in the Actions tab.
+
+## Feedback, gut-check & calibration
+
+Signed-in users can rate an analysis: was it useful, was the verdict right, and an optional note. They can also send their own probability with a deep analysis, for example 0.65 for "I think they win 65% of the time". Once the match has a result, Odie shows how good these estimates are: of all the times you said about 70%, how often did it happen? It also shows how often you rated Odie's verdicts as right, per league or market.
+
+```bash
+# With DEV_AUTH_BYPASS_USER set, you can leave the token out.
+curl -X POST http://localhost:8000/api/v1/analyses/<analysis_id>/feedback \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"useful": true, "verdict_right": true, "note": "clear and well reasoned"}'
+
+curl -X POST http://localhost:8000/api/v1/analyze \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"match_id": "<uuid>", "selection": "1x2_home", "depth_mode": "deep", "user_estimate": 0.65}'
+
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/v1/me/calibration
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8000/api/v1/me/reliability?group_by=market"
+```
+
+- Sending feedback again replaces all of it, so always send every field that you want to keep.
+- An estimate needs `"depth_mode": "deep"`; with `quick` the answer is a 422. It does not change the verdict.
+- Results are not fetched yet. Until a scheduled job does that, save them with the internal endpoint. Send the result of the analyzed market: `home`, `draw`, `away`, `over`, `under`, `yes` or `no`. Repeating a request is safe, but a saved result cannot be corrected through the API.
+
+```bash
+curl -X POST http://localhost:8000/api/v1/internal/settle-estimates \
+  -H "X-Internal-Token: <INTERNAL_API_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"settlements": [{"analysis_id": "<analysis_id>", "actual_outcome": "home"}]}'
+```
+
+[The math, access rules and limits](docs/architecture.md#feedback-gut-check--calibration)
 
 ## Services
 

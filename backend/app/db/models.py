@@ -264,6 +264,13 @@ class UserEstimate(Base):
     __tablename__ = "user_estimates"
     __table_args__ = (
         Index("ix_user_estimates_user_created_at", "user_id", text("created_at DESC")),
+        Index(
+            "uq_user_estimates_analysis_user",
+            "analysis_id",
+            "user_id",
+            unique=True,
+            postgresql_where=text("user_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -271,7 +278,7 @@ class UserEstimate(Base):
     user_id: Mapped[str | None] = mapped_column(String(255))
     # 0.000 to 1.000
     estimate: Mapped[Decimal] = mapped_column(Numeric(4, 3))
-    # home | draw | away | over | under
+    # home | draw | away | over | under | yes | no
     actual_outcome: Mapped[str | None] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -283,6 +290,13 @@ class Feedback(Base):
     __table_args__ = (
         Index("ix_feedback_analysis_id", "analysis_id"),
         Index("ix_feedback_user_created_at", "user_id", text("created_at DESC")),
+        Index(
+            "uq_feedback_analysis_user",
+            "analysis_id",
+            "user_id",
+            unique=True,
+            postgresql_where=text("user_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
