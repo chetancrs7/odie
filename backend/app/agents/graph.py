@@ -25,8 +25,17 @@ def _has_sufficient_data(state: OdyxState) -> bool:
     return has_sufficient_data(state.get("odds_history", []))
 
 
+def _can_check_claim(state: OdyxState) -> bool:
+    """Return whether there is a claim, and enough ticks to say whether the odds moved."""
+    ticks = state.get("odds_history", [])
+    return bool(state.get("user_claim")) and len(ticks) >= get_settings().movement_min_ticks
+
+
 def route_after_data_hunter(state: OdyxState) -> str:
     if not _has_sufficient_data(state):
+        # A flat line is what makes a claim interesting: the news may not be in the price yet.
+        if state.get("depth_mode") != "quick" and _can_check_claim(state):
+            return "claim_analyst"
         return "no_signal"
     if state.get("depth_mode") == "quick":
         return "quick_verdict"
@@ -36,10 +45,17 @@ def route_after_data_hunter(state: OdyxState) -> str:
 def route_after_line_analyst(state: OdyxState) -> str:
     if state.get("user_claim"):
         return "claim_analyst"
-    return route_after_claim_analyst(state)
+    return _route_to_decision(state)
 
 
 def route_after_claim_analyst(state: OdyxState) -> str:
+    # The same check as after data_hunter, so a flat line ends where it would without a claim.
+    if not _has_sufficient_data(state):
+        return "no_signal"
+    return _route_to_decision(state)
+
+
+def _route_to_decision(state: OdyxState) -> str:
     if state.get("bet_context"):
         return "portfolio_risk"
     return "risk_manager"
@@ -66,7 +82,9 @@ def build_graph() -> Any:
     graph.add_edge(START, "load_user_context")
     graph.add_edge("load_user_context", "data_hunter")
     graph.add_conditional_edges(
-        "data_hunter", route_after_data_hunter, ["no_signal", "quick_verdict", "quant"]
+        "data_hunter",
+        route_after_data_hunter,
+        ["no_signal", "quick_verdict", "quant", "claim_analyst"],
     )
     graph.add_edge("quant", "line_analyst")
     graph.add_conditional_edges(
@@ -75,7 +93,9 @@ def build_graph() -> Any:
         ["claim_analyst", "portfolio_risk", "risk_manager"],
     )
     graph.add_conditional_edges(
-        "claim_analyst", route_after_claim_analyst, ["portfolio_risk", "risk_manager"]
+        "claim_analyst",
+        route_after_claim_analyst,
+        ["portfolio_risk", "risk_manager", "no_signal"],
     )
     graph.add_conditional_edges("portfolio_risk", route_after_portfolio_risk, ["risk_manager"])
     graph.add_edge("risk_manager", "synthesizer")

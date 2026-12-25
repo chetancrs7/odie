@@ -53,9 +53,30 @@ def test_route_after_line_analyst(claim: str | None, bet: dict | None, expected:
     assert route_after_line_analyst(OdyxState(user_claim=claim, bet_context=bet)) == expected
 
 
+@pytest.mark.parametrize(
+    ("prices", "depth_mode", "expected"),
+    [
+        ([2.01, 2.0, 2.0], "deep", "claim_analyst"),
+        ([2.01, 2.0, 2.0], "quick", "no_signal"),
+        # One tick does not show whether the odds moved.
+        ([2.0], "deep", "no_signal"),
+        ([], "deep", "no_signal"),
+        ([2.0, 1.95, 1.9], "deep", "quant"),
+    ],
+)
+def test_claim_on_a_flat_line(prices: list[float], depth_mode: Any, expected: str) -> None:
+    state = OdyxState(
+        odds_history=make_ticks(prices), depth_mode=depth_mode, user_claim="striker out"
+    )
+    assert route_after_data_hunter(state) == expected
+
+
 def test_route_after_claim_analyst() -> None:
-    assert route_after_claim_analyst(OdyxState(bet_context=BET)) == "portfolio_risk"
-    assert route_after_claim_analyst(OdyxState(bet_context=None)) == "risk_manager"
+    moved, flat = make_ticks([2.0, 1.9]), make_ticks([2.0, 2.0])
+    with_bet = OdyxState(bet_context=BET, odds_history=moved)
+    assert route_after_claim_analyst(with_bet) == "portfolio_risk"
+    assert route_after_claim_analyst(OdyxState(odds_history=moved)) == "risk_manager"
+    assert route_after_claim_analyst(OdyxState(bet_context=BET, odds_history=flat)) == "no_signal"
 
 
 def test_route_after_portfolio_risk() -> None:
