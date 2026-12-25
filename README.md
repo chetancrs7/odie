@@ -156,9 +156,12 @@ To pick the match and the selection yourself:
 ```bash
 cd backend
 uv run python -m scripts.run_graph --match-id <id> --selection 1x2_away --stream
+
+# With a bet that you are considering
+uv run python -m scripts.run_graph --match-id <id> --selection 1x2_home --bet-odds 1.90 --bet-stake 10 --json
 ```
 
-The tests need no key. The `claim_analyst` and `portfolio_risk` steps are placeholders that phase 5 will fill in. [The architecture notes](docs/architecture.md#langgraph-state-machine) describe the nodes, the routing and how the numbers are computed.
+The tests need no key. The `claim_analyst` step is a placeholder that phase 5 will fill in. [The architecture notes](docs/architecture.md#langgraph-state-machine) describe the nodes, the routing and how the numbers are computed.
 
 ## MCP tool server
 
@@ -243,7 +246,7 @@ curl -N -X POST localhost:8000/api/v1/analyze/stream \
 | --- | --- |
 | `GET /matches`, `/matches/{id}`, `/matches/{id}/odds` | Matches and odds |
 | `GET /board` | The next matches with their latest analysis |
-| `POST /analyze`, `/analyze/stream` | Run an analysis |
+| `POST /analyze`, `/analyze/stream` | Run an analysis, optionally of [your own bet](#bet-slip) |
 | `GET /analyses`, `/analyses/{id}`, `/analyses/share/{token}` | Saved analyses |
 | `POST /analyses/{id}/share`, `DELETE /analyses/{id}` | New share link, delete (signed-in owner) |
 | `POST /guest-token`, `GET /me` | Tokens |
@@ -258,7 +261,7 @@ The architecture notes describe [the event stream](docs/architecture.md#request-
 
 ### Profile & preferences
 
-A signed-in user can save a risk appetite: `conservative`, `balanced` or `aggressive`. It sets [how much value a deep analysis must find](docs/architecture.md#appetite-driven-risk-thresholds) before it says VALUE. Guests and users without a profile get `balanced`, and quick mode does not use the profile. The other fields (bankroll band, maximum exposure, bookmakers, leagues and default depth) are only stored so far, for later features.
+A signed-in user can save a risk appetite: `conservative`, `balanced` or `aggressive`. It sets [how much value a deep analysis must find](docs/architecture.md#appetite-driven-risk-thresholds) before it says VALUE. Guests and users without a profile get `balanced`, and quick mode does not use the profile. The bankroll band and the maximum exposure are used for the [bet slip](#bet-slip). Bookmakers, leagues and default depth are only stored so far, for later features.
 
 ```bash
 # With DEV_AUTH_BYPASS_USER set. Otherwise add -H "Authorization: Bearer <access token>".
@@ -267,6 +270,30 @@ curl -X PUT localhost:8000/api/v1/me/profile -H "Content-Type: application/json"
 ```
 
 `PUT` accepts a partial body, but replaces the whole profile: fields that you leave out go back to their defaults.
+
+## Bet slip
+
+Tell Odie which bet you are considering, and a deep analysis judges it at your odds. It computes the expected value, how much value you lose against the best current price, whether your stake is too high for your [profile](#profile--preferences), and a suggested stake that fits your risk appetite. The report only mentions the stake if the verdict is VALUE. The numbers are [computed in code](docs/architecture.md#portfolio-risk-bet-slip), not by the LLM.
+
+```bash
+curl -X POST http://localhost:8000/api/v1/analyze \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "match_id": "<uuid>",
+    "selection": "1x2_home",
+    "depth_mode": "deep",
+    "bet_context": {
+      "user_odds": 1.90,
+      "stake": 10,
+      "bet_type": "single"
+    }
+  }'
+```
+
+For a bet with several legs, send `"bet_type": "multi"` and, for example, `"legs": [{"selection": "btts_yes"}]`. Odie then reports legs that influence each other or cannot all win. The verdict covers only the main selection, because the value of the whole bet would need an analysis of every leg. Add a `match_id` to a leg from another match.
+
+A bet needs `"depth_mode": "deep"`; with `quick` the answer is a 422. All numbers are in `report.meta.portfolio_assessment` of the saved analysis (`GET /analyses/{id}`). If the odds hardly moved, the analysis ends with NO SIGNAL and the bet is not assessed.
 
 ## Services
 
@@ -326,7 +353,7 @@ uv lock
 
 ## Current state
 
-The repo skeleton, local Docker stack, CI, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, the HTTP API with guest access, event streams, saved analyses and risk profiles, and a placeholder home page. The web app does not use the API yet and has no login.
+The repo skeleton, local Docker stack, CI, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, the HTTP API with guest access, event streams, saved analyses, risk profiles and bet slips, and a placeholder home page. The web app does not use the API yet and has no login.
 
 ## Roadmap
 
