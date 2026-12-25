@@ -39,13 +39,13 @@ The graph takes a match and a selection (for example `1x2_home`) and explains wh
 
 | Node | Input | Output | LLM |
 | --- | --- | --- | --- |
-| `load_user_context` | `user_id` | `user_profile`; `None` for guests, defaults for unknown users | No |
+| `load_user_context` | `user_id` | `user_profile`; `None` for guests, defaults for users without a saved one | No |
 | `data_hunter` | `match_id`, `selection` | `match_info`, `odds_history`, `market_context_ticks`, `news_items` | No |
 | `quant` | Match, current odds, `team_form` | `quant_baseline` | No (XGBoost) |
 | `line_analyst` | Odds, news, quant baseline | `movement_analysis`, `citation_objects`, `precedents`, `related_news` | Deep |
 | `claim_analyst` | `user_claim` | `claim_analysis`; a stub for now | No |
 | `portfolio_risk` | `bet_context` | `portfolio_assessment`; a stub for now | No |
-| `risk_manager` | Quant baseline, movement analysis, best current price | `risk_assessment` | Decision in code, explanation by the deep LLM |
+| `risk_manager` | Quant baseline, movement analysis, best current price, risk appetite | `risk_assessment` | Decision in code, explanation by the deep LLM |
 | `synthesizer` | Everything above | `final_report` | Numbers and citations in code, text by the deep LLM |
 | `quick_verdict` | Odds | `final_report` with `quick_mode_note` | Quick |
 | `no_signal` | Odds, errors | `final_report` | No |
@@ -89,13 +89,29 @@ Quick mode compares the market's own probability with its best price, so it will
 | --- | --- |
 | Type is `none`, or movement confidence below 0.4 | `NO_SIGNAL` |
 | Type is `trap` with confidence above 0.7 | `TRAP_PASS` |
-| Expected value above 2% and confidence above 0.6 | `VALUE` |
-| Expected value within 2% of zero, and not a trap | `WAIT` |
+| Expected value and confidence above the limits for the [risk appetite](#appetite-driven-risk-thresholds); balanced: 2% and 0.6 | `VALUE` |
+| Expected value between -2% and that limit (at least +2%), and not a trap | `WAIT` |
 | Anything else | `TRAP_PASS` |
 
 The LLM only explains the result: its own verdict, confidence, expected value and citations are overwritten.
 
 A VALUE verdict depends on the quant model's probability, and that model [does not beat the odds on average](#results-on-202425). Treat VALUE as "worth a closer look", not as an edge.
+
+### Appetite-driven risk thresholds
+
+How strict the VALUE rule is depends on the user's profile. The analysis itself is the same for everyone.
+
+| Appetite | Expected value above | Movement confidence above | `WAIT` range |
+| --- | --- | --- | --- |
+| Conservative | 3% | 0.7 | -2% to 3% |
+| Balanced | 2% | 0.6 | -2% to 2% |
+| Aggressive | 1% | 0.5 | -2% to 2% |
+
+- `load_user_context` loads the profile and `risk_manager` applies its `risk_appetite`. Guests, users without a profile and invalid values count as balanced. The `RISK_*` settings hold the VALUE limits.
+- The rules for `NO_SIGNAL` and for traps are the same for everyone.
+- So is the lower end of the `WAIT` range. If it followed the appetite, conservative users would get the milder WAIT for a losing price.
+- `RiskAssessment.appetite` records which limits applied, and is saved in `report_json.meta.risk_assessment`.
+- Quick mode does not use the profile.
 
 ### What confidence means
 
@@ -504,6 +520,9 @@ All paths start with `/api/v1`. "Any" means a guest or a signed-in user.
 | GET | `/healthz`, `/readyz` | open | Liveness, and whether the database answers |
 | POST | `/guest-token` | open, limited per IP | New guest token |
 | GET | `/me` | any | Who the caller is |
+| GET | `/me/profile` | signed-in | Profile, or the defaults if none was saved |
+| PUT | `/me/profile` | signed-in | Replace the profile |
+| DELETE | `/me/profile` | signed-in | Delete the profile; can be repeated |
 | GET | `/matches` | any | Matches with an odds summary; filters `league`, `status`, `from`, `to` |
 | GET | `/matches/{id}` | any | One match with each bookmaker's latest prices |
 | GET | `/matches/{id}/odds` | any | Odds history of a `market`, a `market_group`, or all markets |
@@ -519,7 +538,7 @@ All paths start with `/api/v1`. "Any" means a guest or a signed-in user.
 
 An odds history of several markets has one summary per market in `summaries`. Its `summary` then holds only the number of ticks, because prices of different markets do not compare.
 
-The board is visible to everyone, so it skips analyses that contain a user's own bet or claim.
+The board is visible to everyone, so it skips analyses that contain a user's own bet or claim, or that were judged by a conservative or aggressive appetite.
 
 ### Events
 
@@ -563,6 +582,13 @@ The board is visible to everyone, so it skips analyses that contain a user's own
 - **OIDC.** The keys come from the provider's discovery document and are cached for an hour. An unknown key ID triggers a refresh, at most every 10 seconds. The token must be meant for this app: `OIDC_AUDIENCE` or `OIDC_CLIENT_ID` in `aud`, or the client ID in `azp`, where Keycloak puts it.
 - **Providers.** Keycloak runs locally (`http://localhost:8080/realms/odie`, client `odie-web`). A hosted one such as Auth0 or Zitadel only needs other `OIDC_*` values. The API only checks tokens; the frontend does the sign-in.
 - **Guests** can try the app without an account. Their tokens last 2 hours, and they cannot delete or re-share analyses.
+
+### Personal data and profile
+
+- **Stored** in `user_profiles`: the user's ID, risk appetite, optional bankroll band, maximum exposure, bookmakers, leagues and default depth. No account data and no exact bankroll.
+- **Deleting** the profile also deletes the watchlist and the notifications through their foreign keys. Analyses stay, because `analyses.user_id` has no foreign key. Users delete those one by one.
+- **Guests** have no profile and get a 403.
+- **Who sees it:** only the user reads the profile. The one exception is the risk appetite, which is saved with an analysis and may be mentioned in its text, so anyone with the share link can see it. It is also the only profile field that the LLM receives.
 
 ### Rate limits
 

@@ -247,11 +247,26 @@ curl -N -X POST localhost:8000/api/v1/analyze/stream \
 | `GET /analyses`, `/analyses/{id}`, `/analyses/share/{token}` | Saved analyses |
 | `POST /analyses/{id}/share`, `DELETE /analyses/{id}` | New share link, delete (signed-in owner) |
 | `POST /guest-token`, `GET /me` | Tokens |
+| `GET /me/profile` | Profile, or the defaults if none was saved (signed-in) |
+| `PUT /me/profile` | Replace the profile (signed-in) |
+| `DELETE /me/profile` | Delete the profile; analyses are kept (signed-in) |
 | `POST /internal/ingest` | Fetch odds, for scheduled jobs (`X-Internal-Token`) |
 
-Analyses need `GROQ_API_KEY`; without it, reports have no text from the LLM. Profiles, the watchlist and feedback have no endpoints yet.
+Analyses need `GROQ_API_KEY`; without it, reports have no text from the LLM. The watchlist and feedback have no endpoints yet.
 
 The architecture notes describe [the event stream](docs/architecture.md#request--sse-flow) and [security](docs/architecture.md#security-oidc--guardrails).
+
+### Profile & preferences
+
+A signed-in user can save a risk appetite: `conservative`, `balanced` or `aggressive`. It sets [how much value a deep analysis must find](docs/architecture.md#appetite-driven-risk-thresholds) before it says VALUE. Guests and users without a profile get `balanced`, and quick mode does not use the profile. The other fields (bankroll band, maximum exposure, bookmakers, leagues and default depth) are only stored so far, for later features.
+
+```bash
+# With DEV_AUTH_BYPASS_USER set. Otherwise add -H "Authorization: Bearer <access token>".
+curl -X PUT localhost:8000/api/v1/me/profile -H "Content-Type: application/json" \
+  -d '{"risk_appetite": "conservative", "books": ["Pinnacle"], "max_exposure_pct": 0.01}'
+```
+
+`PUT` accepts a partial body, but replaces the whole profile: fields that you leave out go back to their defaults.
 
 ## Services
 
@@ -311,7 +326,7 @@ uv lock
 
 ## Current state
 
-The repo skeleton, local Docker stack, CI, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, the HTTP API with guest access, event streams and saved analyses, and a placeholder home page. The web app does not use the API yet and has no login.
+The repo skeleton, local Docker stack, CI, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, the HTTP API with guest access, event streams, saved analyses and risk profiles, and a placeholder home page. The web app does not use the API yet and has no login.
 
 ## Roadmap
 

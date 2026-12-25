@@ -242,7 +242,8 @@ def get_match_detail(db: Session, match_id: UUID) -> dict[str, Any] | None:
 def get_board(db: Session, *, window_hours: int = 48, limit: int = 50) -> list[dict[str, Any]]:
     """Return the next matches, each with its latest analysis.
 
-    Everyone sees the board, so it leaves out analyses that contain a user's own bet or claim.
+    Everyone sees the board, so it leaves out analyses that contain a user's own bet or claim,
+    or that were judged by another risk appetite than the balanced one.
     """
     now = datetime.now(UTC)
     matches = db.scalars(
@@ -257,12 +258,15 @@ def get_board(db: Session, *, window_hours: int = 48, limit: int = 50) -> list[d
     position = func.row_number().over(
         partition_by=Analysis.match_id, order_by=(Analysis.created_at.desc(), Analysis.id)
     )
+    appetite = Analysis.report_json["meta"]["risk_assessment"]["appetite"].astext
     ranked = (
         select(Analysis, position.label("position"))
         .where(
             Analysis.match_id.in_([match.id for match in matches]),
             ~exists().where(BetContext.analysis_id == Analysis.id),
             ~exists().where(UserClaim.analysis_id == Analysis.id),
+            # Sample data and quick analyses do not have the field.
+            func.coalesce(appetite, "balanced") == "balanced",
         )
         .subquery()
     )

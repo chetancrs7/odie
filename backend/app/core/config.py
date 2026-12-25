@@ -92,6 +92,15 @@ class Settings(BaseSettings):
     langgraph_recursion_limit: int = 25
     line_analyst_max_ticks_in_prompt: int = 20
 
+    # Risk appetite: a VALUE verdict needs an expected value (in percent) and a movement
+    # confidence above these limits.
+    risk_conservative_min_ev_pct: float = 3.0
+    risk_conservative_min_conf: float = 0.7
+    risk_balanced_min_ev_pct: float = 2.0
+    risk_balanced_min_conf: float = 0.6
+    risk_aggressive_min_ev_pct: float = 1.0
+    risk_aggressive_min_conf: float = 0.5
+
     # MCP server, through which the graph reads its data
     mcp_server_enabled: bool = True
     mcp_startup_timeout_seconds: int = 20

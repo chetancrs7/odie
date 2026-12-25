@@ -23,6 +23,7 @@ Get a token from `POST /api/v1/guest-token`, then send it as `Authorization: Bea
 
 OPENAPI_TAGS = [
     {"name": "auth", "description": "Guest tokens and the current user"},
+    {"name": "profile", "description": "Betting preferences of the signed-in user"},
     {"name": "matches", "description": "Matches with their current odds"},
     {"name": "odds", "description": "Odds history"},
     {"name": "board", "description": "The next matches with their latest analysis"},

@@ -1,5 +1,7 @@
 """Decide the recommendation in code, then let the deep LLM explain it."""
 
+from typing import Any, Literal
+
 from app.agents import llm
 from app.agents.nodes._base import (
     NodeResult,
@@ -14,11 +16,35 @@ from app.agents.odds import best_current_price, expected_value_pct
 from app.agents.prompts import render_prompt
 from app.agents.schemas import Recommendation, RiskAssessment
 from app.agents.state import OdyxState
+from app.core.config import Settings, get_settings
 
 LLM_UNAVAILABLE = "LLM unavailable; deterministic recommendation used."
 
 # An expected value within this many percent of zero counts as a fair price.
 MIN_VALUE_EV_PCT = 2.0
+
+Appetite = Literal["conservative", "balanced", "aggressive"]
+
+
+def resolve_appetite(profile: dict[str, Any] | None) -> Appetite:
+    """Return the user's risk appetite. Without a valid one, as for guests, it is balanced."""
+    appetite = profile.get("risk_appetite") if isinstance(profile, dict) else None
+    if appetite == "conservative":
+        return "conservative"
+    return "aggressive" if appetite == "aggressive" else "balanced"
+
+
+def thresholds_for(appetite: Appetite, settings: Settings | None = None) -> tuple[float, float]:
+    """Return the expected value in percent and the confidence that VALUE has to exceed."""
+    settings = settings or get_settings()
+    return {
+        "conservative": (
+            settings.risk_conservative_min_ev_pct,
+            settings.risk_conservative_min_conf,
+        ),
+        "balanced": (settings.risk_balanced_min_ev_pct, settings.risk_balanced_min_conf),
+        "aggressive": (settings.risk_aggressive_min_ev_pct, settings.risk_aggressive_min_conf),
+    }[appetite]
 
 
 def _compute_risk(
@@ -27,12 +53,17 @@ def _compute_risk(
     movement_type: str,
     movement_conf: float,
     user_odds: float | None = None,
+    *,
+    appetite: Appetite = "balanced",
+    thresholds: tuple[float, float] | None = None,
 ) -> tuple[Recommendation, float, float]:
     """Return the recommendation, its confidence and the expected value in percent.
 
     `best_odds` is the best price on offer now. Without one, the fair price is used. The
-    user's own odds take precedence, because that is the bet being judged.
+    user's own odds take precedence, because that is the bet being judged. `thresholds`
+    replaces the ones that the settings have for the appetite.
     """
+    min_ev_pct, min_conf = thresholds or thresholds_for(appetite)
     odds = user_odds or best_odds or 1.0 / prob
     ev_pct = expected_value_pct(prob, odds)
 
@@ -41,9 +72,11 @@ def _compute_risk(
         recommendation = "NO_SIGNAL"
     elif movement_type == "trap" and movement_conf > 0.7:
         recommendation = "TRAP_PASS"
-    elif ev_pct > MIN_VALUE_EV_PCT and movement_conf > 0.6:
+    elif ev_pct > min_ev_pct and movement_conf > min_conf:
         recommendation = "VALUE"
-    elif abs(ev_pct) < MIN_VALUE_EV_PCT and movement_type != "trap":
+    elif -MIN_VALUE_EV_PCT < ev_pct < max(min_ev_pct, MIN_VALUE_EV_PCT) and movement_type != "trap":
+        # The lower limit is the same for everyone. If it followed the appetite, conservative
+        # users would get WAIT instead of TRAP_PASS for a losing price.
         recommendation = "WAIT"
     else:
         recommendation = "TRAP_PASS"
@@ -56,18 +89,35 @@ def _assess(state: OdyxState) -> RiskAssessment:
     """Apply the rules to the state. The reasoning says that there was no LLM."""
     baseline = state.get("quant_baseline")
     movement = state.get("movement_analysis")
+    appetite = resolve_appetite(state.get("user_profile"))
     recommendation, confidence, ev_pct = _compute_risk(
         prob=float(baseline["selection_prob"]) if baseline else 0.5,
         best_odds=best_current_price(state.get("odds_history", [])),
         movement_type=movement["type"] if movement else "none",
         movement_conf=float(movement["confidence"]) if movement else 0.0,
         user_odds=(state.get("bet_context") or {}).get("user_odds"),
+        appetite=appetite,
     )
     return RiskAssessment(
         recommendation=recommendation,
         confidence=confidence,
         ev_pct=ev_pct,
         reasoning=LLM_UNAVAILABLE,
+        appetite=appetite,
+    )
+
+
+def _describe_appetite(appetite: Appetite) -> str:
+    min_ev_pct, min_conf = thresholds_for(appetite)
+    return "\n".join(
+        [
+            "## Applied risk appetite",
+            f"appetite={appetite}",
+            f"thresholds: min_ev_pct={min_ev_pct} (VALUE requires EV strictly above this), "
+            f"min_conf={min_conf} (and movement confidence strictly above this)",
+            "The recommended_decision below was computed using these thresholds. Your job is to "
+            "explain it, not to decide again.",
+        ]
     )
 
 
@@ -75,6 +125,7 @@ def _build_context(state: OdyxState, assessment: RiskAssessment) -> str:
     baseline = state.get("quant_baseline") or {}
     return "\n\n".join(
         [
+            _describe_appetite(assessment.appetite or "balanced"),
             f"Match: {match_label(state)}",
             f"Selection: {state['selection']}",
             to_json(
@@ -97,7 +148,8 @@ def _build_context(state: OdyxState, assessment: RiskAssessment) -> str:
 async def run(state: OdyxState) -> NodeResult:
     assessment = _assess(state)
     summary = (
-        f"{assessment.recommendation} conf={assessment.confidence:.2f} ev={assessment.ev_pct:+.2f}%"
+        f"{assessment.recommendation} conf={assessment.confidence:.2f} "
+        f"ev={assessment.ev_pct:+.2f}% appetite={assessment.appetite}"
     )
     try:
         explained = await llm.ask(

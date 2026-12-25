@@ -5,7 +5,7 @@ Timestamps are ISO 8601 strings in UTC. `confidence` is a number with up to 4 de
 """
 
 import json
-from typing import Any, Literal, get_args
+from typing import Annotated, Any, Literal, get_args
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
@@ -209,6 +209,36 @@ class MeResponse(BaseModel):
     roles: list[str]
     token_type: str
     expires_at: int | None
+
+
+# --- Profile ---
+RiskAppetite = Literal["conservative", "balanced", "aggressive"]
+ShortText = Annotated[str, Field(max_length=64)]
+
+
+class UserProfileIn(BaseModel):
+    """The defaults are the same as those of the database columns."""
+
+    risk_appetite: RiskAppetite = "balanced"
+    bankroll_band: Literal["small", "medium", "large"] | None = None
+    # Fraction of the bankroll: 0.02 is 2%. Stored with 3 decimals.
+    max_exposure_pct: float = Field(default=0.02, ge=0.005, le=0.10)
+    books: list[ShortText] = Field(default_factory=list, max_length=10)
+    leagues: list[ShortText] = Field(default_factory=list, max_length=10)
+    depth_default: DepthMode = "deep"
+
+
+class UserProfileOut(BaseModel):
+    user_id: str
+    risk_appetite: str
+    bankroll_band: str | None
+    max_exposure_pct: float
+    books: list[str]
+    leagues: list[str]
+    depth_default: str
+    # Null if the profile was never saved
+    created_at_iso: str | None = None
+    updated_at_iso: str | None = None
 
 
 # --- Internal ---

@@ -9,6 +9,7 @@ Rules:
 - confidence is how sure Odie is of its reading. Never describe it as the chance of winning.
 - Use only the context. Do not invent news, prices, statistics or quotes.
 - Never promise or guarantee a result.
+- If user_profile has a risk_appetite other than balanced, you may include at most one sentence saying that the verdict was judged against it, for example "For your conservative profile, this falls below the value threshold." Do not use the word "profile" more than once. Do not change the verdict or the numbers.
 
 Answer:
 - summary: 1 or 2 sentences, at most 200 characters.

@@ -201,7 +201,7 @@ def test_profile_query(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> 
         return Session(bind=db_session.connection(), join_transaction_mode="create_savepoint")
 
     monkeypatch.setattr(load_user_context, "SessionLocal", session_on_test_connection)
-    assert load_user_context._fetch_profile("graph-test")["risk_appetite"] == "aggressive"
-    unknown = load_user_context._fetch_profile("nobody")
-    assert unknown["user_exists"] is False
-    assert unknown["max_exposure_pct"] == 0.02
+    profile = load_user_context._fetch_profile("graph-test")
+    assert profile is not None
+    assert profile["risk_appetite"] == "aggressive"
+    assert load_user_context._fetch_profile("nobody") is None
