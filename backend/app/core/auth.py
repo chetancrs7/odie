@@ -27,7 +27,7 @@ class Principal:
     subject: str
     is_guest: bool
     roles: list[str]
-    # oidc | guest | dev
+    # oidc | guest | dev | system
     token_type: str
     # Seconds since 1970
     expires_at: int | None = None
