@@ -13,7 +13,7 @@ ODDS_API_KEY ?= PLACEHOLDER_SET_ME
 	download-data train-quant upload-model eval-quant quant-bootstrap \
 	run-graph run-graph-quick run-graph-deep run-graph-json run-graph-mcp \
 	mcp-run mcp-inspect-list mcp-inspect-call \
-	api-dev api-docs \
+	api-dev api-docs refresh-board-local \
 	build-rag-dataset eval-rag eval-rag-llm \
 	ci clean
 
@@ -47,6 +47,10 @@ api-dev:
 api-docs:
 	@echo "Swagger UI: http://localhost:8000/docs"
 	@echo "OpenAPI JSON: http://localhost:8000/openapi.json"
+
+# Needs a running API. Fetches no new odds.
+refresh-board-local:
+	cd backend && uv run python -m scripts.refresh_board --api-url http://localhost:8000 --internal-token "$$(grep '^INTERNAL_API_TOKEN=' .env | cut -d= -f2-)" --skip-ingest
 
 # --- Database ---
 db-migrate:
