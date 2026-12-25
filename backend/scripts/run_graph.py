@@ -3,7 +3,7 @@
 Usage: python -m scripts.run_graph --list-matches
        python -m scripts.run_graph --match-id UUID --selection 1x2_home [--depth quick]
            [--user-id ID] [--claim TEXT] [--bet-odds 1.9 [--bet-stake 10]] [--json] [--stream]
-           [--mcp-timeout SECONDS] [--no-mcp]
+           [--mcp-timeout SECONDS] [--no-mcp] [--langfuse | --no-langfuse]
 
 Exits 1 if any node reported an error, even when there still is a report.
 """
@@ -15,11 +15,20 @@ import json
 import sys
 from collections.abc import Sequence
 from typing import Any
+from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.agents import graph
+from app.agents.observability import (
+    UsageCollector,
+    analysis_trace,
+    build_analysis_metadata,
+    create_callback_handler,
+    is_enabled,
+    shutdown_langfuse,
+)
 from app.agents.state import SELECTIONS, OdyxState, new_state
 from app.core.config import get_settings
 from app.db.models import Match
@@ -65,10 +74,12 @@ def format_trace(entry: dict[str, Any]) -> str:
     )
 
 
-async def stream_graph(state: OdyxState, out: Any) -> OdyxState:
+async def stream_graph(state: OdyxState, out: Any, callbacks: list[Any]) -> OdyxState:
     """Run the graph and print each trace entry as soon as its node finishes."""
     final = state
-    async for mode, chunk in graph.get_graph().astream(state, stream_mode=["updates", "values"]):
+    async for mode, chunk in graph.get_graph().astream(
+        state, config={"callbacks": callbacks}, stream_mode=["updates", "values"]
+    ):
         if mode == "values":
             final = chunk
             continue
@@ -77,7 +88,9 @@ async def stream_graph(state: OdyxState, out: Any) -> OdyxState:
     return final
 
 
-async def _run(state: OdyxState, args: argparse.Namespace, trace_out: Any) -> OdyxState:
+async def _run(
+    state: OdyxState, args: argparse.Namespace, trace_out: Any, callbacks: list[Any]
+) -> OdyxState:
     """Run the graph with the MCP server around it, and print the trace."""
     use_mcp = get_settings().mcp_server_enabled and not args.no_mcp
     try:
@@ -89,14 +102,36 @@ async def _run(state: OdyxState, args: argparse.Namespace, trace_out: Any) -> Od
                 reason = f"{type(error).__name__}: {error}"
                 print(f"The MCP server did not start ({reason}).", file=sys.stderr)
         if args.stream:
-            return await stream_graph(state, trace_out)
-        final = await graph.run_graph(state)
+            return await stream_graph(state, trace_out, callbacks)
+        final = await graph.run_graph(state, callbacks=callbacks)
         for entry in final.get("trace", []):
             print(format_trace(entry), file=trace_out)
         return final
     finally:
         if use_mcp:
             await mcp_client.close_mcp_client()
+
+
+async def _run_traced(state: OdyxState, args: argparse.Namespace, trace_out: Any) -> OdyxState:
+    """Run the graph inside a Langfuse trace, and print the tokens and their cost."""
+    usage_collector = UsageCollector()
+    # Nothing is saved, so there is no analysis whose ID the trace could have.
+    with analysis_trace(str(uuid4()), metadata=build_analysis_metadata(state)) as trace:
+        callbacks = [create_callback_handler(), usage_collector]
+        final = await _run(state, args, trace_out, callbacks)
+        report = final.get("final_report") or {}
+        usage = usage_collector.to_dict()
+        trace.update(
+            output={name: report.get(name) for name in ("verdict", "confidence", "ev_pct")},
+            metadata={**build_analysis_metadata(final), "usage": usage},
+        )
+    print(
+        f"[usage] input_tokens={usage['input_tokens']} output_tokens={usage['output_tokens']} "
+        f"cost_usd_est=${usage['cost_usd_estimate']:.6f} calls={usage['calls']} "
+        f"langfuse_trace_id={trace.id if is_enabled() else 'disabled'}",
+        file=trace_out,
+    )
+    return final
 
 
 def print_report(state: OdyxState) -> None:
@@ -150,6 +185,11 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         action="store_true",
         help="debugging aid: do not start the MCP server, so the run ends in NO_SIGNAL",
     )
+    parser.add_argument(
+        "--langfuse",
+        action=argparse.BooleanOptionalAction,
+        help="trace the run with Langfuse (default: LANGFUSE_ENABLED)",
+    )
     args = parser.parse_args(argv)
     if not args.list_matches and not (args.match_id and args.selection):
         parser.error("--match-id and --selection are required")
@@ -190,7 +230,15 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     # With --json, stdout holds nothing but the JSON.
     trace_out = sys.stderr if args.json else sys.stdout
-    final = asyncio.run(_run(state, args, trace_out))
+    if args.langfuse is not None:
+        # Only in this process. It also covers the tool calls, which check the setting themselves.
+        get_settings().langfuse_enabled = args.langfuse
+    if args.langfuse and not is_enabled():
+        print("Langfuse is off: a key or LANGFUSE_HOST is empty.", file=sys.stderr)
+    try:
+        final = asyncio.run(_run_traced(state, args, trace_out))
+    finally:
+        shutdown_langfuse()
 
     if args.json:
         print(json.dumps({key: final.get(key) for key in JSON_KEYS}, indent=2, ensure_ascii=False))
