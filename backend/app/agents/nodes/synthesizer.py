@@ -24,6 +24,31 @@ DISCLAIMER = "This is analytical output, not betting advice."
 NO_ASSESSMENT = {"recommendation": "NO_SIGNAL", "confidence": 0.0, "ev_pct": 0.0}
 
 
+STAKE_FIELDS = {
+    "kelly_fraction_raw",
+    "kelly_fraction",
+    "suggested_stake",
+    "suggested_stake_pct",
+    "suggested_stake_amount",
+    # Repeats the suggested stake
+    "summary",
+}
+
+
+def _portfolio(state: OdyxState) -> dict[str, Any] | None:
+    """Return the assessment of the user's bet as far as the report may use it.
+
+    The stake follows from the expected value alone, so it can exist although the verdict
+    advises against the bet. Then the writer does not get to see it.
+    """
+    portfolio = state.get("portfolio_assessment") or {}
+    if portfolio.get("status") not in ("ok", "multi_partial"):
+        return None
+    if (state.get("risk_assessment") or NO_ASSESSMENT)["recommendation"] == "VALUE":
+        return portfolio
+    return {name: value for name, value in portfolio.items() if name not in STAKE_FIELDS}
+
+
 def _citations(state: OdyxState) -> list[dict[str, Any]]:
     """Return a copy of the items that the line analyst cited.
 
@@ -57,9 +82,11 @@ def _build_context(state: OdyxState, citations: list[dict[str, Any]]) -> str:
         "quant_baseline": to_json(state.get("quant_baseline")),
         "Citations (structured)": _numbered(citations),
     }
-    for name in ("claim_analysis", "portfolio_assessment"):
-        if state.get(name):
-            sections[name] = to_json(state.get(name))
+    if state.get("claim_analysis"):
+        sections["claim_analysis"] = to_json(state.get("claim_analysis"))
+    portfolio = _portfolio(state)
+    if portfolio:
+        sections["portfolio_assessment"] = to_json(portfolio)
     profile = state.get("user_profile")
     if profile:
         sections["user_profile"] = to_json({"risk_appetite": profile.get("risk_appetite")})
