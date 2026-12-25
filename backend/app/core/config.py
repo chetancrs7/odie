@@ -190,6 +190,12 @@ class Settings(BaseSettings):
     langfuse_public_key: str = "pk-lf-local-dev-odie"
     langfuse_secret_key: SecretStr = SecretStr("sk-lf-local-dev-odie")
     langfuse_host: str = "http://localhost:3000"
+    # Tracing is also off if a key or the host is empty.
+    langfuse_enabled: bool = True
+    # Share of the analyses that are traced, from 0 to 1
+    langfuse_sampling_rate: float = 1.0
+    langfuse_debug: bool = False
+    langfuse_timeout_seconds: int = 5
 
 
 @lru_cache
