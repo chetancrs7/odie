@@ -238,6 +238,27 @@ Answer quality: <!-- REPLACE WITH RESULTS -->
 
 CI checks the citations with a fake LLM. `RUN_RAG_EVAL=1 make backend-test` also grades 3 real answers.
 
+## Observability
+
+Each analysis becomes one [Langfuse](https://langfuse.com) trace with a span per graph node, a generation per LLM call with prompt, tokens and latency, and a span per MCP tool call. The trace ID is the analysis ID without its dashes. Answers to "was this useful?" and "was it right?" are added as scores.
+
+```bash
+make observability-up   # http://localhost:3000, admin@odie.local / odie-langfuse-dev
+make langfuse-smoke     # checks the keys and sends a test trace
+```
+
+The keys in `.env.example` already fit the local server. Without Langfuse, Odie works the same: traces are sent in the background, and failures are only logged. Set `LANGFUSE_ENABLED=false` to avoid those log lines. For production, use the free tier of [Langfuse Cloud](https://cloud.langfuse.com) and set `LANGFUSE_HOST` and its keys as secrets.
+
+Prompts are part of the trace, including what the user typed as a claim and the bet. User IDs are removed.
+
+Tokens and estimated cost are counted without Langfuse too. They are saved in `analyses.token_cost` and `report_json.meta.usage`, and logged in one line per analysis:
+
+```text
+INFO odie.analysis <request_id> <analysis_id> analysis_id=… verdict=WAIT latency_ms=9732 input_tokens=3000 output_tokens=300 cost_usd=0.001203 langfuse_trace_id=…
+```
+
+[How it works, settings and limits](docs/architecture.md#observability-langfuse)
+
 ## API
 
 `make backend-dev` starts the API at <http://localhost:8000>. The interactive docs are at [/docs](http://localhost:8000/docs).
@@ -435,15 +456,16 @@ These credentials are for local development only.
 
 ### Langfuse
 
-Langfuse is off by default to keep the stack light. Start it with:
+Langfuse is not started by default, because it needs 6 containers and about 1.5 GB of memory when idle (Langfuse recommends 16 GB for real loads). Start and stop it with:
 
 ```bash
-docker compose --profile observability up -d
+make observability-up
+make observability-down   # keeps the data
 ```
 
 The first start creates the user, the project and the API keys from `.env.example`. If the project is missing, sign in at <http://localhost:3000>, create an organization and a project, generate keys under **Settings → API Keys**, and put them in `.env` and `backend/.env`.
 
-The server is Langfuse v2, so the Python SDK is held at v2 as well; newer SDKs need a newer server.
+The server is Langfuse v4 and the Python SDK is v5, which needs a server from v4.59 on. If you ran the older Langfuse v2 stack, its data is still in the Docker volume `odie_langfuse_pgdata`, which is no longer used. The new stack starts empty.
 
 ### Keycloak
 
@@ -479,7 +501,7 @@ uv lock
 
 ## Current state
 
-The repo skeleton, local Docker stack, CI, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, evals of the whole pipeline with a baseline, the HTTP API with guest access, event streams, saved analyses, risk profiles, bet slips, claim checks and a watchlist with alerts, and a placeholder home page. The web app does not use the API yet and has no login.
+The repo skeleton, local Docker stack, CI, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, evals of the whole pipeline with a baseline, tracing with Langfuse and cost tracking, the HTTP API with guest access, event streams, saved analyses, risk profiles, bet slips, claim checks and a watchlist with alerts, and a placeholder home page. The web app does not use the API yet and has no login.
 
 ## Roadmap
 

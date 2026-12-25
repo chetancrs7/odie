@@ -669,7 +669,7 @@ The board is visible to everyone, so it only shows analyses of `BOARD_REFRESH_DE
 
 ### What is saved
 
-`analyses.report_json` has the fields of `FinalReport` at the top level, and `meta` with `trace`, `errors`, `movement`, `quant_baseline`, `risk_assessment`, `portfolio_assessment`, `claim_analysis`, `citation_objects`, `depth_mode`, `guardrail_flags`, `latency_ms`, `user_estimate` and `is_placeholder`. `_persist_analysis` also saves the user's bet, claim and estimate in `bet_contexts`, `user_claims` and `user_estimates`. `meta.portfolio_assessment` is the full [assessment of the bet](#portfolio-risk-bet-slip), or `null` without one. It is not part of the `report` that `/analyze` returns, so read the saved analysis to get it.
+`analyses.report_json` has the fields of `FinalReport` at the top level, and `meta` with `trace`, `errors`, `movement`, `quant_baseline`, `risk_assessment`, `portfolio_assessment`, `claim_analysis`, `citation_objects`, `depth_mode`, `guardrail_flags`, `latency_ms`, `usage`, `user_estimate` and `is_placeholder`. `_persist_analysis` also saves the user's bet, claim and estimate in `bet_contexts`, `user_claims` and `user_estimates`. `meta.portfolio_assessment` is the full [assessment of the bet](#portfolio-risk-bet-slip), or `null` without one. It is not part of the `report` that `/analyze` returns, so read the saved analysis to get it.
 
 `user_claims` holds the result of the claim check: `verdict_text` is the status, and `evidence` is the list of matched news and similar past movements. `priced_in` is true for `already_priced_in` and `partially_priced_in`, false for `not_priced_in`, and NULL otherwise. The whole analysis is in `meta.claim_analysis`.
 
@@ -842,6 +842,59 @@ Guests are also counted per IP address, because a new token would otherwise rese
 ```
 
 ## Observability (Langfuse)
+
+The code is in `app/agents/observability/`. Langfuse is optional and never in the way: every call to it is wrapped, so that an error is logged and the analysis goes on.
+
+```text
+odie.analysis                 trace ID = analysis ID without dashes
+└─ LangGraph
+   ├─ data_hunter             one span per node
+   │  ├─ mcp.get_match_info   one span per tool call
+   │  └─ mcp.get_odds_history
+   ├─ line_analyst
+   │  ├─ mcp.search_precedents
+   │  └─ ChatGroq             one generation per LLM call: prompt, answer, model, tokens
+   └─ …
+```
+
+| Part | Does |
+| --- | --- |
+| `langfuse_client.py` | Holds the shared client. `None` if `LANGFUSE_ENABLED` is false, a key or the host is empty, or the setup failed. The API creates it at startup and sends the last traces at shutdown |
+| `tracing.py` | `analysis_trace` opens the root span and `mcp_span` a tool call's. `create_callback_handler` returns Langfuse's LangChain callback, which adds nodes and LLM calls below the active span. `score_analysis` adds a score |
+| `usage.py` | `UsageCollector`, a second callback that adds up tokens and cost. Works without Langfuse |
+| `cost.py` | Prices per million tokens |
+
+`run_analysis` opens the trace and passes both callbacks to the graph. `scripts/run_graph.py` does the same with a random trace ID, because it saves nothing; `--no-langfuse` turns tracing off for one run. The Langfuse SDK is built on OpenTelemetry, so spans follow the running asyncio task. The callback has to run in that task (`run_inline`), or tool calls would not be placed below their node.
+
+### What is sent
+
+- The root span has the match, selection, depth, league and appetite, whether there was a bet, a claim or a user ID and whether the user is a guest, then the verdict, confidence, EV and usage.
+- Nodes and LLM calls are recorded with their input and output. **That includes the text of the user's claim and the bet.** Fields named `user_id` are replaced by `[redacted]` before anything is sent.
+- Tool calls have their arguments, but of the result only the size.
+- Feedback becomes the scores `useful` and `verdict_right` (1 or 0). The score's ID is a hash of analysis, user and name, so changed feedback replaces the old score. Feedback on analyses that were not traced leaves a score without a trace.
+
+### Tokens and cost
+
+The estimate is input and output tokens times the list price of the model. Prices are copied by hand from Groq's site and unknown models get a high default, so the numbers are not a bill. `analyses.token_cost` has 4 decimals and is `NULL` without LLM calls; `report_json.meta.usage` has 6 decimals and the tokens. Calls that fail report no tokens and are not counted.
+
+### Logs
+
+Every line contains the request ID and the analysis ID, or `-`. They are context variables (`app/core/context.py`), which each request has for itself. The logger `odie.analysis` writes one line per analysis with verdict, latency, tokens, cost and trace ID (`disabled` without Langfuse).
+
+### Settings and limits
+
+| Setting | Default | |
+| --- | --- | --- |
+| `LANGFUSE_ENABLED` | `true` | Keys and host must be set as well |
+| `LANGFUSE_SAMPLING_RATE` | `1.0` | Share of the analyses that are traced |
+| `LANGFUSE_DEBUG` | `false` | Detailed logs of the SDK |
+| `LANGFUSE_TIMEOUT_SECONDS` | `5` | Per request, in the background |
+
+- If the server does not answer, the SDK logs a line or two per analysis and the traces are lost. Analyses are not slower.
+- With a sampling rate below 1, the log line has a trace ID for analyses that were not traced too.
+- Langfuse may show no cost, because it does not know the prices of the gpt-oss models. The estimate is in the metadata of the root span.
+- Other entry points, such as the evals, are not traced.
+- The local server runs without Langfuse's AI gateway and without uploads of media, neither of which Odie uses.
 
 ## Evaluation (full pipeline)
 
