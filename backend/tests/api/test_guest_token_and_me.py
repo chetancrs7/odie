@@ -132,6 +132,8 @@ def test_production_refuses_default_secrets(monkeypatch: pytest.MonkeyPatch) -> 
     with pytest.raises(RuntimeError, match="GUEST_TOKEN_SECRET"):
         create_app()
 
-    monkeypatch.setattr(settings, "guest_token_secret", SecretStr("a real secret"))
-    monkeypatch.setattr(settings, "internal_api_token", SecretStr("another"))
+    monkeypatch.setattr(
+        settings, "guest_token_secret", SecretStr("a real secret with 32 characters")
+    )
+    monkeypatch.setattr(settings, "internal_api_token", SecretStr("another long token"))
     assert create_app()

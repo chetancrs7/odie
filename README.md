@@ -238,6 +238,25 @@ Answer quality: <!-- REPLACE WITH RESULTS -->
 
 CI checks the citations with a fake LLM. `RUN_RAG_EVAL=1 make backend-test` also grades 3 real answers.
 
+## Security
+
+Several layers protect the API: sign-in with OIDC or short-lived guest tokens, rate limits, checks of users' claims by patterns and optionally by an LLM, security headers, and an AWS role that only reaches what it needs. Odie places no bets and moves no money. It stores no names, emails or payment data, but it does store what users enter: profile, bets, claims and estimates.
+
+```bash
+make security-scan   # routes, headers, settings, IAM and secrets in the source; no database or network
+```
+
+| Setting | Default | |
+| --- | --- | --- |
+| `GUARDRAILS_ENABLED` | `true` | Checks claims and reports with patterns |
+| `GUARDRAILS_LLM_CLASSIFIER_ENABLED` | `false` | Also checks claims with a small LLM, for two short calls per analysis with a claim |
+
+With `APP_ENV=production`, the API does not start with default or short secrets, `DEV_AUTH_BYPASS_USER`, CORS for any site, a database other than PostgreSQL, guest tokens that last more than 24 hours, more than 100 guest tokens per hour and IP address, or guardrails turned off.
+
+In CI, the `security` job looks for secrets with gitleaks and for vulnerable dependencies with pip-audit, which only informs.
+
+[The runbook](docs/runbook.md) covers changing secrets, incidents, personal data, tuning the guardrails and human approval. [The architecture notes](docs/architecture.md#security-oidc--guardrails) explain how it works.
+
 ## Observability
 
 Each analysis becomes one [Langfuse](https://langfuse.com) trace with a span per graph node, a generation per LLM call with prompt, tokens and latency, and a span per MCP tool call. The trace ID is the analysis ID without its dashes. Answers to "was this useful?" and "was it right?" are added as scores.
@@ -501,7 +520,7 @@ uv lock
 
 ## Current state
 
-The repo skeleton, local Docker stack, CI, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, evals of the whole pipeline with a baseline, tracing with Langfuse and cost tracking, the HTTP API with guest access, event streams, saved analyses, risk profiles, bet slips, claim checks and a watchlist with alerts, and a placeholder home page. The web app does not use the API yet and has no login.
+The repo skeleton, local Docker stack, CI, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, evals of the whole pipeline with a baseline, tracing with Langfuse and cost tracking, security checks with a runbook, the HTTP API with guest access, event streams, saved analyses, risk profiles, bet slips, claim checks and a watchlist with alerts, and a placeholder home page. The web app does not use the API yet and has no login.
 
 ## Roadmap
 

@@ -1,0 +1,18 @@
+# Files that contain made-up or development-only secrets. Justify new entries in the pull request.
+# Never add backend/app/ or backend/scripts/.
+title = "Odie gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Development passwords, test data and examples"
+paths = [
+  '''^docker-compose\.yml$''',
+  '''^infra/keycloak/realm-export\.json$''',
+  '''^\.env\.example$''',
+  '''^backend/\.env\.example$''',
+  '''^backend/tests/.*''',
+  '''^docs/.*''',
+  '''^README\.md$''',
+]

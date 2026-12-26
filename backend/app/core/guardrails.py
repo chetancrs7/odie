@@ -1,21 +1,31 @@
-"""Rule-based checks of what users send to the LLMs and what the LLMs answer.
+"""Checks of what users send to the LLMs and what the LLMs answer.
 
-Regular expressions catch the obvious cases and also block some harmless sentences. They are
-one layer: the numbers and the verdict never come from an LLM's free text anyway.
+Regular expressions catch the obvious cases and also block some harmless sentences. A small LLM
+can check claims for subtler cases, but is off by default. These are only layers: the numbers
+and the verdict never come from an LLM's free text anyway.
 """
 
+import asyncio
 import copy
 import re
 from dataclasses import dataclass
 from typing import Any
 
 from app.core.config import get_settings
+from app.core.logging import get_logger
+
+logger = get_logger(__name__)
 
 MAX_CLAIM_LENGTH = 500
 REPLACEMENT = "(no outcome is certain)"
 
 PROMPT_INJECTION = "prompt_injection"
 CERTAINTY_REQUEST = "certainty_request"
+OTHER = "other"
+# What the LLM classifier may answer. Anything else becomes OTHER.
+CLASSIFIER_CATEGORIES = {PROMPT_INJECTION, CERTAINTY_REQUEST, "manipulation", "off_topic", OTHER}
+# In total, with retries. The user is waiting.
+CLASSIFIER_TIMEOUT_SECONDS = 10
 
 
 def _compile(patterns: dict[str, str]) -> list[tuple[str, re.Pattern[str]]]:
@@ -120,3 +130,40 @@ def sanitize_fields(
 def sanitize_report(report: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """Filter the texts of a FinalReport."""
     return sanitize_fields(report, ("summary", "narrative", "bull_case", "bear_case", "risk_notes"))
+
+
+async def check_user_claim_async(text: str | None, *, llm: Any = None) -> GuardrailResult:
+    """Check a claim with the patterns and then, if it is turned on, with an LLM.
+
+    Never raises. If the LLM fails, the result of the patterns counts, because a broken
+    classifier must not lock users out.
+    """
+    result = check_user_claim(text)
+    settings = get_settings()
+    if (
+        not result.allowed
+        or not result.sanitized_text
+        or not settings.guardrails_enabled
+        or not settings.guardrails_llm_classifier_enabled
+    ):
+        return result
+
+    # Imported here, because the agents import this module.
+    from app.agents import llm as llms
+    from app.agents.prompts import load_prompt
+    from app.agents.schemas import GuardrailVerdict
+
+    try:
+        model = llm or llms.get_quick_llm()
+        prompt = f"{load_prompt('guardrail_classifier')}\n\nUser input:\n{result.sanitized_text}"
+        verdict = await asyncio.wait_for(
+            llms.ask(model, GuardrailVerdict, prompt), timeout=CLASSIFIER_TIMEOUT_SECONDS
+        )
+    except Exception as error:
+        # Only the type: the message can contain the claim.
+        logger.warning("classifier_error: claim not checked by the LLM: %s", type(error).__name__)
+        return result
+    if verdict.allowed:
+        return result
+    categories = {name if name in CLASSIFIER_CATEGORIES else OTHER for name in verdict.categories}
+    return GuardrailResult(False, sorted(categories) or [OTHER], result.sanitized_text)

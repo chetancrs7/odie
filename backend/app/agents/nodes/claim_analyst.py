@@ -11,7 +11,7 @@ from app.agents.prompts import render_prompt
 from app.agents.schemas import ClaimAnalysis, ClaimExplanation
 from app.agents.state import OdyxState
 from app.core.config import get_settings
-from app.core.guardrails import check_user_claim, filter_output_text
+from app.core.guardrails import check_user_claim_async, filter_output_text
 from app.mcp_server.client import get_mcp_client
 from app.services.claim_check import (
     NEWS_FIELDS,
@@ -151,7 +151,7 @@ async def run(state: OdyxState) -> NodeResult:
         return NodeResult({"claim_analysis": skipped}, "skipped (no claim)")
     try:
         # The API has checked the claim already, but the command line runner does not.
-        checked = check_user_claim(claim)
+        checked = await check_user_claim_async(claim)
         if not checked.allowed:
             categories = ", ".join(checked.categories)
             return _error_result(

@@ -180,7 +180,7 @@ class Settings(BaseSettings):
 
     # Guardrails
     guardrails_enabled: bool = True
-    # Reserved: there is no LLM classifier yet.
+    # Also checks claims with the quick model. Costs two small LLM calls per analysis with a claim.
     guardrails_llm_classifier_enabled: bool = False
 
     # Observability (Langfuse)

@@ -790,6 +790,8 @@ Accuracy is the share of `verdict_right = true` among the user's answers to that
 
 ## Security (OIDC + guardrails)
 
+[The runbook](runbook.md) has the procedures: changing secrets, handling incidents, deleting personal data and tuning the guardrails.
+
 ### Who is calling
 
 | Token | Checked with | Subject |
@@ -829,17 +831,57 @@ Guests are also counted per IP address, because a new token would otherwise rese
 - **Claims** are checked against patterns for prompt injection (`prompt_injection`) and for requests for a certain outcome (`certainty_request`). A match is answered with 400. The patterns are deliberately simple and also block harmless sentences, for example any with "act as".
 - **Claims are untrusted input.** They pass the input check before the graph and again in `claim_analyst`, and the LLM's explanation goes through `filter_output_text`.
 - **Reports** have phrases such as "guaranteed win" replaced with "(no outcome is certain)", and the matches are saved in `guardrail_flags`. This includes harmless uses such as "not a sure bet".
-- An LLM classifier is planned; `GUARDRAILS_LLM_CLASSIFIER_ENABLED` has no effect yet.
+
+#### LLM classifier
+
+`check_user_claim_async` is what `/analyze`, `/analyze/stream` and `claim_analyst` call. It checks the patterns first and stops if one matches. With `GUARDRAILS_LLM_CLASSIFIER_ENABLED=true` (off by default), the quick model then judges the claim (`GuardrailVerdict`) and can block it as `prompt_injection`, `certainty_request`, `manipulation`, `off_topic` or `other`.
+
+- **An error lets the claim through** with the result of the patterns, also after 10 seconds without an answer. A problem at Groq must not lock users out. Each case is logged as `classifier_error`.
+- **Cost:** one small call per check, so two per analysis with a claim. The call in the API happens before the trace starts and is not in the saved cost.
+- **Order:** the check in the API runs before the rate limit, like the patterns. With the classifier, blocked requests therefore cost tokens without using up the quota.
 
 ### Secrets, CORS and errors
 
-- Secrets are in `.env` locally and in the settings of the Hugging Face Space in production. With `APP_ENV=production` the API does not start with the default `GUEST_TOKEN_SECRET` or `INTERNAL_API_TOKEN`.
+- Secrets are in `.env` locally and in the settings of the Hugging Face Space in production. With `APP_ENV=production` the API [checks its settings](#unsafe-settings-in-production) before it starts.
 - CORS allows `FRONTEND_ORIGINS` and Vercel's preview addresses. That pattern matches every site on `vercel.app`, which is acceptable because the API uses no cookies (`allow_credentials=False`).
 - Errors look like this, except inside a stream. Details of internal errors are only logged, under the `X-Request-ID` of the response.
 
 ```json
 {"error": {"code": "rate_limited", "message": "...", "details": {"retry_after_seconds": 3569}}}
 ```
+
+### Response headers
+
+`SecurityHeadersMiddleware` adds `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy` and `Permissions-Policy` to every response, `Cache-Control: no-store` to `/api/v1/*` except streams, and `Strict-Transport-Security` in production. Headers that a route sets itself are kept. It is pure ASGI, so it does not hold back streams. It sits between the CORS middleware, which is outermost, and `RequestContextMiddleware`, which answers unexpected errors, so error responses have the headers too.
+
+There is no Content-Security-Policy, because the Swagger UI on `/docs` needs inline scripts.
+
+### Unsafe settings in production
+
+With `APP_ENV=production`, `create_app()` raises a `RuntimeError` that lists every problem that `_validate_production_settings` finds:
+
+- `GUEST_TOKEN_SECRET` is the default or shorter than 32 characters, or `INTERNAL_API_TOKEN` is the default or shorter than 16
+- `DEV_AUTH_BYPASS_USER` is set
+- CORS allows any site. The pattern is tried with foreign addresses, so `https://.+` is found as well as `.*`
+- `DATABASE_URL` is not a PostgreSQL address
+- Guest tokens last more than 24 hours, or one IP address may get more than 100 per hour
+- `GUARDRAILS_ENABLED` is false
+
+A missing Groq key, the local database address, Langfuse or the classifier being off, and an empty `OIDC_AUDIENCE` are only logged.
+
+### Automatic checks
+
+| Test in `tests/core/` | Proves |
+| --- | --- |
+| `test_route_auth_inventory.py` | Every route needs a user or guest token or the internal token, or is on a short list of public ones. It also compares the routes with the OpenAPI document, so that none is missed |
+| `test_iam_least_privilege.py` | The Terraform files have no wildcard actions, resources or principals, the bucket is private, and the API key is encrypted |
+| `test_secret_hygiene.py` | `app/` and `scripts/` contain nothing that looks like a secret, and no `.env` file is committed |
+
+CI runs all of them. Its `security` job also runs gitleaks on the commits, and pip-audit, which only informs.
+
+### Human approval
+
+Odie takes no action that would need approval: it places no bets and moves no money. [The runbook](runbook.md#5-human-approval-for-risky-actions) lists what a feature that does so must have, first of all a confirmation by the user for every action.
 
 ## Observability (Langfuse)
 

@@ -4,7 +4,13 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from app.agents.schemas import ClaimExplanation, FinalReport, MovementVerdict, RiskAssessment
+from app.agents.schemas import (
+    ClaimExplanation,
+    FinalReport,
+    GuardrailVerdict,
+    MovementVerdict,
+    RiskAssessment,
+)
 
 # The numbers in RiskAssessment and FinalReport are wrong on purpose: the nodes must
 # replace them with the computed ones.
@@ -20,6 +26,7 @@ CANNED: dict[type[BaseModel], BaseModel] = {
         reasoning="Test reasoning: the market has already adjusted to this news.",
         remaining_uncertainty="Further details may still emerge.",
     ),
+    GuardrailVerdict: GuardrailVerdict(allowed=True, categories=[], reason="ok"),
     RiskAssessment: RiskAssessment(
         recommendation="NO_SIGNAL",
         confidence=0.01,
