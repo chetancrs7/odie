@@ -17,6 +17,7 @@ ODDS_API_KEY ?= PLACEHOLDER_SET_ME
 	build-rag-dataset eval-rag eval-rag-llm \
 	build-eval-dataset evals evals-llm evals-write-baseline evals-report \
 	observability-up observability-down langfuse-smoke \
+	security-scan \
 	ci clean
 
 # --- Local stack ---
@@ -230,6 +231,11 @@ observability-down:
 
 langfuse-smoke:
 	cd backend && uv run python -m scripts.langfuse_smoke
+
+# --- Security ---
+# Checks of the source, the routes and the settings. No database or network.
+security-scan:
+	cd backend && uv run pytest tests/core/test_secret_hygiene.py tests/core/test_iam_least_privilege.py tests/core/test_route_auth_inventory.py tests/core/test_production_validation.py tests/core/test_security_headers.py -v
 
 # --- Aggregates ---
 ci: backend-lint backend-test frontend-lint frontend-build
