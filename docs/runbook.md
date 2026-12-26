@@ -2,7 +2,7 @@
 
 What to do when a secret must change, something leaks, a user wants their data deleted or the guardrails miss something. [The architecture notes](architecture.md#security-oidc--guardrails) explain how the parts work.
 
-In the examples, `$API` is the address of the API, for example `http://localhost:8000`. "The secrets of the host" are the secrets in the settings of the Hugging Face Space. Changing one there needs a restart of the Space.
+In the examples, `$API` is the address of the API, for example `http://localhost:8000`. "The secrets of the host" are the ones in Google Secret Manager. A changed one only takes effect with a new deployment, which is what "restart" means below; [the deployment guide](deploy.md#10-updates-and-rollback) has the commands.
 
 ## 1. Overview
 
@@ -15,11 +15,20 @@ Odie is a stateless API: users sign in through OIDC or get a short-lived guest t
 | Rate limits | `app/core/rate_limit.py` | `tests/core/test_rate_limit.py` |
 | Guardrails | `app/core/guardrails.py` | `tests/core/test_guardrails.py`, `test_guardrail_classifier.py` |
 | Security headers | `app/core/security_headers.py` | [Section 8](#8-security-headers) |
-| No start with unsafe settings | `_validate_production_settings` in `app/main.py` | `tests/core/test_production_validation.py` |
+| No start with unsafe settings | `app/core/prod_checks.py` | `tests/core/test_production_validation.py` |
 | Least-privilege IAM | `infra/terraform/iam.tf` | `tests/core/test_iam_least_privilege.py` |
 | No secrets in Git | `.gitignore`, `.gitleaks.toml` | `security` job in CI |
 
 `make security-scan` runs the checks of routes, headers, settings, IAM and source.
+
+### Deployment
+
+[The deployment guide](deploy.md) has all the steps. In short: Google Cloud Run (Docker), Neon, Groq, an OIDC provider, optionally Langfuse Cloud, and a schedule in GitHub Actions.
+
+- **Before each deployment,** `scripts/check_prod_readiness.py` checks the settings and the quant model (`make prod-readiness`). With options, it also checks the database, the OIDC provider and the format of the Groq key.
+- **The quant model** is committed and part of the image. Without its two files, the image build fails.
+- **Cold starts:** without requests the container stops, and the next request has to wait for a new one. The scheduled refresh waits up to 3 minutes for it (`--wait-healthz 180`). External monitors should call `/api/v1/healthz`, which does not touch the database. Frequent calls keep the container running and use up the free allowance.
+- **Secrets** are changed as described in [section 2](#2-secret-rotation).
 
 ## 2. Secret rotation
 
@@ -203,8 +212,6 @@ curl -s -o /dev/null -D - $API/api/v1/healthz
 ```
 
 `curl -I` shows the headers too, but with status 405, because it sends `HEAD`.
-
-`X-Frame-Options: DENY` also keeps the Hugging Face website from showing the Space in a frame. Open the API at its own address (`https://<user>-<space>.hf.space`).
 
 There is no `Content-Security-Policy`, because the Swagger UI on `/docs` needs inline scripts and a CDN. The API returns JSON, so the gain would be small. A strict policy for everything except `/docs` is future work.
 

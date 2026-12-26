@@ -123,7 +123,7 @@ CurrentUser = Annotated[Principal, Depends(require_user)]
 def client_ip(request: Request) -> str:
     """Return the caller's address for rate limits.
 
-    A proxy such as the one of Hugging Face Spaces puts it into X-Forwarded-For. Callers can
+    A proxy such as the one of Cloud Run puts it into X-Forwarded-For. Callers can
     send that header themselves, so this slows abuse down but does not identify anyone.
     """
     forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()

@@ -824,7 +824,7 @@ Accuracy is the share of `verdict_right = true` among the user's answers to that
 Guests are also counted per IP address, because a new token would otherwise reset the limit. People behind one shared address share it.
 
 - The counts are in memory: a restart clears them, and processes do not share them. More containers need a shared store such as Upstash Redis behind `SlidingWindowLimiter`.
-- The IP address is the first one in `X-Forwarded-For`, which a caller can fake. The limits slow abuse down but do not stop a determined attacker. Before a public launch, check which entry the hosting proxy sets itself and use that one.
+- The IP address is the first one in `X-Forwarded-For`, which a caller can fake. The limits slow abuse down but do not stop a determined attacker. Before a public launch, use the entry that the hosting proxy sets itself, which on Cloud Run is the last one.
 
 ### Guardrails
 
@@ -842,7 +842,7 @@ Guests are also counted per IP address, because a new token would otherwise rese
 
 ### Secrets, CORS and errors
 
-- Secrets are in `.env` locally and in the settings of the Hugging Face Space in production. With `APP_ENV=production` the API [checks its settings](#unsafe-settings-in-production) before it starts.
+- Secrets are in `.env` locally and in Google Secret Manager in production, see [the deployment guide](deploy.md). With `APP_ENV=production` the API [checks its settings](#unsafe-settings-in-production) before it starts.
 - CORS allows `FRONTEND_ORIGINS` and Vercel's preview addresses. That pattern matches every site on `vercel.app`, which is acceptable because the API uses no cookies (`allow_credentials=False`).
 - Errors look like this, except inside a stream. Details of internal errors are only logged, under the `X-Request-ID` of the response.
 
@@ -858,7 +858,7 @@ There is no Content-Security-Policy, because the Swagger UI on `/docs` needs inl
 
 ### Unsafe settings in production
 
-With `APP_ENV=production`, `create_app()` raises a `RuntimeError` that lists every problem that `_validate_production_settings` finds:
+With `APP_ENV=production`, `create_app()` raises a `RuntimeError` that lists every problem that [`validate_production_settings`](../backend/app/core/prod_checks.py) finds:
 
 - `GUEST_TOKEN_SECRET` is the default or shorter than 32 characters, or `INTERNAL_API_TOKEN` is the default or shorter than 16
 - `DEV_AUTH_BYPASS_USER` is set
