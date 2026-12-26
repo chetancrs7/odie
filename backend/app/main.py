@@ -17,6 +17,7 @@ from app.core.config import (
 from app.core.errors import install_exception_handlers
 from app.core.logging import configure_logging, get_logger
 from app.core.middleware import RequestContextMiddleware
+from app.core.security_headers import SecurityHeadersMiddleware
 
 logger = get_logger(__name__)
 
@@ -86,6 +87,8 @@ def create_app() -> FastAPI:
         lifespan=_lifespan,
     )
     app.add_middleware(RequestContextMiddleware)
+    # Around the one above, which answers unexpected errors.
+    app.add_middleware(SecurityHeadersMiddleware)
     # Added last and so outermost: error responses need the CORS headers as well.
     app.add_middleware(
         CORSMiddleware,
