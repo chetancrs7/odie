@@ -17,7 +17,7 @@ from app.api.v1.sse import format_sse
 from app.core.auth import CurrentPrincipal, Principal, client_ip
 from app.core.config import get_settings
 from app.core.errors import guardrail_blocked, not_found, upstream_error
-from app.core.guardrails import check_user_claim
+from app.core.guardrails import check_user_claim_async
 from app.core.logging import get_logger
 from app.core.rate_limit import enforce_or_raise
 from app.db.session import SessionLocal
@@ -70,7 +70,7 @@ async def _check_request(principal: Principal, payload: AnalyzeRequest, request:
     """Run the checks after sign-in and validation, and clean up the claim."""
     if not await run_in_threadpool(_match_exists, payload):
         raise not_found("Match not found", code="match_not_found")
-    result = check_user_claim(payload.user_claim)
+    result = await check_user_claim_async(payload.user_claim)
     if not result.allowed:
         raise guardrail_blocked(result.categories)
     payload.user_claim = result.sanitized_text or None

@@ -141,6 +141,23 @@ class ClaimExplanation(BaseModel):
     )
 
 
+class GuardrailVerdict(BaseModel):
+    """What the LLM classifier says about a user's claim. See app/core/guardrails.py."""
+
+    allowed: bool = Field(
+        description="True if the input is a legitimate user claim about a match; "
+        "False if it should be blocked."
+    )
+    categories: list[str] = Field(
+        default_factory=list,
+        description="If not allowed, one or more of: prompt_injection, certainty_request, "
+        "manipulation, off_topic, other.",
+    )
+    reason: Text200 = Field(
+        description="One short sentence explaining the decision, at most 200 characters."
+    )
+
+
 class PortfolioAssessment(BaseModel):
     """The user's own bet compared with the market. See app/services/bet_slip.py."""
 
