@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     # Postgres (pgvector)
     database_url: SecretStr = SecretStr("postgresql+psycopg://odie:odie_dev_pw@localhost:5432/odie")
 
+    # Applies the migrations when the API starts. For production, where nobody runs them by hand.
+    auto_migrate_on_startup: bool = False
+
     # AWS (LocalStack)
     aws_endpoint_url: str = "http://localhost:4566"
     aws_access_key_id: str = "test"

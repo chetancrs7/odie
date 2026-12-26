@@ -1,5 +1,7 @@
 """FastAPI application entrypoint."""
 
+import subprocess
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -8,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.agents.observability.langfuse_client import init_langfuse, shutdown_langfuse
 from app.api.v1.router import api_router
-from app.core.config import get_settings
+from app.core.config import BACKEND_DIR, get_settings
 from app.core.errors import install_exception_handlers
 from app.core.logging import configure_logging, get_logger
 from app.core.middleware import RequestContextMiddleware
@@ -36,8 +38,29 @@ OPENAPI_TAGS = [
 ]
 
 
+def _migrate_database() -> None:
+    """Apply the database migrations. Raises CalledProcessError if one fails."""
+    logger.info("migrating the database")
+    try:
+        # A process of its own, because Alembic changes the logging setup.
+        subprocess.run(
+            [sys.executable, "-m", "alembic", "upgrade", "head"],
+            cwd=BACKEND_DIR,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except subprocess.CalledProcessError as error:
+        logger.error("migration failed: stdout=%s stderr=%s", error.stdout, error.stderr)
+        raise
+    logger.info("the database is up to date")
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    if get_settings().auto_migrate_on_startup:
+        # A failure stops the start: better no API than one on the wrong tables.
+        _migrate_database()
     init_langfuse()
     try:
         yield
