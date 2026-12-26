@@ -1,0 +1,19 @@
+# Not uploaded by `gcloud run deploy --source`, which does not read .dockerignore for the upload.
+# Without this file, backend/.env would be sent to Cloud Storage.
+.git
+.gcloudignore
+.gitignore
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.deepeval/
+.venv/
+.env
+.env.*
+data/football-data/
+tests/
+htmlcov/
+.coverage
+*.log

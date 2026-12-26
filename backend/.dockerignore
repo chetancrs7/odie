@@ -1,0 +1,17 @@
+# Left out of the image. Keep in step with .gcloudignore, which `gcloud run deploy` uses.
+__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.deepeval/
+.venv/
+.env
+.env.*
+!.env.example
+data/football-data/
+tests/
+htmlcov/
+.coverage
+*.log
