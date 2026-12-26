@@ -6,9 +6,10 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI, Request
+from pydantic import ValidationError
 
 from app.core.auth import CurrentPrincipal, CurrentUser, client_ip
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.errors import install_exception_handlers
 from app.core.guest_tokens import issue_guest_token
 
@@ -132,11 +133,37 @@ async def test_dev_bypass_works_only_locally_and_without_a_token(
     assert (await mini.get("/who")).status_code == 401
 
 
-def test_client_ip() -> None:
-    def request(headers: list[tuple[bytes, bytes]], client: tuple[str, int] | None) -> Request:
-        return Request({"type": "http", "headers": headers, "client": client})
+@pytest.mark.parametrize(
+    ("proxies", "forwarded", "expected"),
+    [
+        (0, [], "socket"),
+        (0, ["6.6.6.6"], "socket"),
+        (1, [], "socket"),
+        (1, ["1.2.3.4"], "1.2.3.4"),
+        (1, ["6.6.6.6, 1.2.3.4"], "1.2.3.4"),
+        # A second header line, and an empty last entry
+        (1, ["6.6.6.6", "1.2.3.4"], "1.2.3.4"),
+        (1, ["6.6.6.6, "], "socket"),
+        (2, [], "socket"),
+        (2, ["1.2.3.4"], "socket"),
+        (2, ["1.2.3.4, 10.0.0.1"], "1.2.3.4"),
+        (2, ["6.6.6.6, 1.2.3.4, 10.0.0.1"], "1.2.3.4"),
+    ],
+)
+def test_client_ip(
+    monkeypatch: pytest.MonkeyPatch, proxies: int, forwarded: list[str], expected: str
+) -> None:
+    monkeypatch.setattr(get_settings(), "trusted_proxy_count", proxies)
+    headers = [(b"x-forwarded-for", value.encode()) for value in forwarded]
 
-    forwarded = [(b"x-forwarded-for", b"1.2.3.4, 10.0.0.1")]
-    assert client_ip(request(forwarded, ("10.0.0.2", 1))) == "1.2.3.4"
-    assert client_ip(request([], ("10.0.0.2", 1))) == "10.0.0.2"
-    assert client_ip(request([], None)) == "unknown"
+    request = Request({"type": "http", "headers": headers, "client": ("socket", 1)})
+    assert client_ip(request) == expected
+
+
+def test_client_ip_without_a_socket_address() -> None:
+    assert client_ip(Request({"type": "http", "headers": [], "client": None})) == "unknown"
+
+
+def test_trusted_proxy_count_cannot_be_negative() -> None:
+    with pytest.raises(ValidationError):
+        Settings(trusted_proxy_count=-1)

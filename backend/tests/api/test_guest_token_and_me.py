@@ -38,13 +38,27 @@ async def test_me_without_token(client: httpx.AsyncClient) -> None:
 async def test_guest_tokens_are_limited_per_ip(client: httpx.AsyncClient) -> None:
     codes = [(await client.post("/api/v1/guest-token")).status_code for _ in range(10)]
     denied = await client.post("/api/v1/guest-token")
-    other = await client.post("/api/v1/guest-token", headers={"X-Forwarded-For": "1.2.3.4"})
 
     assert codes == [200] * 10
     assert denied.status_code == 429
     assert denied.json()["error"]["code"] == "rate_limited"
     assert 3500 < int(denied.headers["retry-after"]) <= 3600
-    assert other.status_code == 200
+
+
+async def test_faked_address_does_not_avoid_the_guest_token_limit(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings(), "trusted_proxy_count", 1)
+
+    async def post(faked: str, real: str) -> int:
+        # What the API gets when the proxy adds the real address to the caller's header
+        headers = {"X-Forwarded-For": f"{faked}, {real}"}
+        return (await client.post("/api/v1/guest-token", headers=headers)).status_code
+
+    codes = [await post(f"6.6.6.{i}", "1.2.3.4") for i in range(11)]
+
+    assert codes == [200] * 10 + [429]
+    assert await post("6.6.6.0", "1.2.3.5") == 200
 
 
 async def test_errors_use_the_envelope(
