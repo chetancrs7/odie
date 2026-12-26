@@ -275,7 +275,10 @@ async def test_analyze_rate_limit_guest(
     guest_headers: Headers,
     seeded_match: SeededMatch,
     fake_runner: FakeRunner,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(get_settings(), "trusted_proxy_count", 1)
+
     async def post(headers: Headers, mode: str = "deep") -> httpx.Response:
         request = body(seeded_match, depth_mode=mode)
         return await client.post("/api/v1/analyze", json=request, headers=headers)

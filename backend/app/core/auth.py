@@ -123,10 +123,12 @@ CurrentUser = Annotated[Principal, Depends(require_user)]
 def client_ip(request: Request) -> str:
     """Return the caller's address for rate limits.
 
-    A proxy such as the one of Cloud Run puts it into X-Forwarded-For. Callers can
-    send that header themselves, so this slows abuse down but does not identify anyone.
+    Every proxy adds the address it was called from to the end of X-Forwarded-For. Callers
+    can send that header themselves, so only the entries of our own proxies count.
     """
-    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    if forwarded:
-        return forwarded
+    proxies = get_settings().trusted_proxy_count
+    # The header may be sent more than once. The lines belong together, in this order.
+    entries = ",".join(request.headers.getlist("x-forwarded-for")).split(",")
+    if 0 < proxies <= len(entries) and (address := entries[-proxies].strip()):
+        return address
     return request.client.host if request.client else "unknown"
