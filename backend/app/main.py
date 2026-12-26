@@ -93,7 +93,7 @@ def create_app() -> FastAPI:
         allow_origin_regex=settings.cors_allow_origin_regex or None,
         # The API uses bearer tokens and no cookies.
         allow_credentials=False,
-        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Internal-Token"],
         expose_headers=["X-Request-ID", "Retry-After"],
     )
