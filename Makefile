@@ -18,6 +18,7 @@ ODDS_API_KEY ?= PLACEHOLDER_SET_ME
 	build-eval-dataset evals evals-llm evals-write-baseline evals-report \
 	observability-up observability-down langfuse-smoke \
 	security-scan \
+	docker-build-backend prod-readiness prod-seed prod-board-refresh \
 	ci clean
 
 # --- Local stack ---
@@ -236,6 +237,23 @@ langfuse-smoke:
 # Checks of the source, the routes and the settings. No database or network.
 security-scan:
 	cd backend && uv run pytest tests/core/test_secret_hygiene.py tests/core/test_iam_least_privilege.py tests/core/test_route_auth_inventory.py tests/core/test_production_validation.py tests/core/test_security_headers.py -v
+
+# --- Production, see docs/deploy.md ---
+docker-build-backend:
+	docker build -t odie-backend:local ./backend
+
+# Checks the settings in the environment, e.g. `make prod-readiness ARGS="--check-db --check-oidc"`
+prod-readiness:
+	cd backend && uv run python -m scripts.check_prod_readiness $(ARGS)
+
+# Fills the board of the deployed API. Both need ODIE_API_URL and ODIE_INTERNAL_TOKEN.
+prod-seed:
+	@if [ -z "$$ODIE_API_URL" ] || [ -z "$$ODIE_INTERNAL_TOKEN" ]; then echo "Set ODIE_API_URL and ODIE_INTERNAL_TOKEN first, see docs/deploy.md, section 9"; exit 1; fi
+	cd backend && uv run python -m scripts.refresh_board --json
+
+# The same as a scheduled run
+prod-board-refresh:
+	cd backend && uv run python -m scripts.refresh_board --wait-healthz 180 --max-matches 8 --json
 
 # --- Aggregates ---
 ci: backend-lint backend-test frontend-lint frontend-build

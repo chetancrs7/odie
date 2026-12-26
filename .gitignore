@@ -3,6 +3,7 @@
 .env.*
 *.env
 !.env.example
+!.env.production.example
 
 # --- Python ---
 .venv/
@@ -57,5 +58,8 @@ Thumbs.db
 .vscode/
 
 # --- Quant model data and artifacts (rebuilt by `make quant-bootstrap`) ---
-/backend/data/football-data/
-/backend/data/models/
+backend/data/football-data/
+backend/data/models/*
+# Committed, because the production image contains them
+!backend/data/models/quant_v1.json
+!backend/data/models/quant_v1.meta.json

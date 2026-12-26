@@ -59,6 +59,23 @@ Other commands:
 
 If `make dev-up` reports `port is already allocated`, another program is using one of the ports below. Stop it and run the command again.
 
+## Production deployment
+
+The API runs as a Docker container on Google Cloud Run, with Neon for Postgres, Groq for the LLMs, Auth0 or Zitadel for sign-in and, optionally, Langfuse Cloud for tracing. GitHub Actions refreshes the board every 6 hours. At demo traffic, this stays within the free allowances, except for a few cents a month to store the image. Google Cloud needs a payment card.
+
+**[The deployment guide](docs/deploy.md)** has every step. [The runbook](docs/runbook.md) covers what comes after, such as [incidents](docs/runbook.md#3-incident-response).
+
+| Command | What it does |
+| --- | --- |
+| `make train-quant` | Trains the quant model again. The image contains it, so commit the two files |
+| `make docker-build-backend` | Builds the production image locally |
+| `make prod-readiness ARGS="--check-db --check-oidc"` | Checks the settings in the environment before a deployment |
+| `make prod-seed` | Fills the board of the deployed API |
+| `make prod-board-refresh` | The same, but first waits until the API is up |
+
+- **Settings:** [`.env.production.example`](.env.production.example) lists and explains all of them. GitHub Actions needs the secrets `ODIE_API_URL` and `ODIE_INTERNAL_TOKEN`, which the last two commands also read.
+- **Cold starts:** without requests the container stops, so the first request after a pause takes longer. `/api/v1/healthz` is a cheap way to wake it up.
+
 ## AWS simulation (LocalStack + Terraform)
 
 Odie's AWS pieces run on LocalStack, so the project uses real Terraform, IAM policies and `boto3` code without an AWS account or any cost. Terraform in `infra/terraform/` creates an S3 bucket for model artifacts, a DynamoDB table for odds ticks, an IAM role for the ingestion Lambda, an SSM parameter for the odds API key, a CloudWatch log group, and the ingestion Lambda with its EventBridge schedule.
@@ -128,7 +145,7 @@ make quant-bootstrap   # download the data, train, upload
 make eval-quant        # print the metrics for 2024/25
 ```
 
-The data comes from [football-data.co.uk](https://www.football-data.co.uk/), which is free and needs no key. The model is saved as JSON, not pickle, in `backend/data/models/` and uploaded to the `odie-models` bucket in LocalStack. Neither the data nor the model is committed. Uploading the model to the Hugging Face Hub for production is future work.
+The data comes from [football-data.co.uk](https://www.football-data.co.uk/), which is free and needs no key. The model is saved as JSON, not pickle, in `backend/data/models/` and uploaded to the `odie-models` bucket in LocalStack. The data is not committed. The model is, because [the production image](#production-deployment) contains it.
 
 ## LangGraph pipeline
 
@@ -421,12 +438,7 @@ curl "http://localhost:8000/api/v1/notifications?read=false"
 make refresh-board-local
 ```
 
-**Schedule it:** [`refresh-board.yml`](.github/workflows/refresh-board.yml) runs every 6 hours, or by hand from the Actions tab. Once the API is deployed, add two repository secrets under Settings > Secrets and variables > Actions:
-
-- `ODIE_API_URL`: the base URL of the API, without `/api/v1`
-- `ODIE_INTERNAL_TOKEN`: the `INTERNAL_API_TOKEN` of the API
-
-Without them every scheduled run fails. Until the API is deployed, you can disable the workflow in the Actions tab.
+**Schedule it:** [`refresh-board.yml`](.github/workflows/refresh-board.yml) runs every 6 hours, or by hand from the Actions tab. It needs two repository secrets, see [the deployment guide](docs/deploy.md#9-the-board-and-its-schedule). Without them every scheduled run fails. Until the API is deployed, you can disable the workflow in the Actions tab.
 
 ## Feedback, gut-check & calibration
 
@@ -520,7 +532,7 @@ uv lock
 
 ## Current state
 
-The repo skeleton, local Docker stack, CI, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, evals of the whole pipeline with a baseline, tracing with Langfuse and cost tracking, security checks with a runbook, the HTTP API with guest access, event streams, saved analyses, risk profiles, bet slips, claim checks and a watchlist with alerts, and a placeholder home page. The web app does not use the API yet and has no login.
+The repo skeleton, local Docker stack, CI, the full database schema with sample data, the AWS resources in LocalStack via Terraform, odds ingestion, the quant model, the agent graph with a command line runner, the MCP server it reads its data through, retrieval with citations and its evals, evals of the whole pipeline with a baseline, tracing with Langfuse and cost tracking, security checks with a runbook, a production image with a deployment guide, the HTTP API with guest access, event streams, saved analyses, risk profiles, bet slips, claim checks and a watchlist with alerts, and a placeholder home page. The web app does not use the API yet and has no login.
 
 ## Roadmap
 

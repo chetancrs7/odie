@@ -24,7 +24,7 @@ class SlidingWindowLimiter:
     """Allows `limit` hits per key in any period of `window_seconds`.
 
     The counts are lost on a restart and not shared between processes. That is enough for the
-    single container on Hugging Face Spaces. More containers need a shared store, such as
+    single instance on Cloud Run. More instances need a shared store, such as
     Upstash Redis, behind the same methods.
     """
 

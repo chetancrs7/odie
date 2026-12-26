@@ -1,13 +1,23 @@
 name: Refresh board
 
 # Fetches odds, analyzes the next matches and sends watchlist alerts, through the deployed API.
-# Needs two repository secrets, see "Watchlist & alerts" in the README:
+# Needs two repository secrets, see docs/deploy.md, section 9:
 #   ODIE_API_URL         base URL of the API, without /api/v1
 #   ODIE_INTERNAL_TOKEN  the INTERNAL_API_TOKEN of the API
+# The repository variable ODIE_BOARD_MAX_MATCHES changes the number of matches of scheduled runs.
 on:
   schedule:
     - cron: "0 */6 * * *"
   workflow_dispatch:
+    inputs:
+      max_matches:
+        description: Max matches to analyze (1 to 50, 3 LLM calls each)
+        required: false
+        default: "8"
+      window_hours:
+        description: Kickoff window in hours (1 to 168)
+        required: false
+        default: "24"
 
 permissions:
   contents: read
@@ -15,6 +25,7 @@ permissions:
 # A manual run waits for a scheduled one instead of running next to it.
 concurrency:
   group: refresh-board
+  cancel-in-progress: false
 
 jobs:
   refresh:
@@ -25,7 +36,16 @@ jobs:
         working-directory: backend
     env:
       UV_PYTHON: "3.11"
+      ODIE_API_URL: ${{ secrets.ODIE_API_URL }}
+      ODIE_INTERNAL_TOKEN: ${{ secrets.ODIE_INTERNAL_TOKEN }}
     steps:
+      - name: Check secrets
+        working-directory: .
+        run: |
+          if [ -z "$ODIE_API_URL" ] || [ -z "$ODIE_INTERNAL_TOKEN" ]; then
+            echo "::error::Missing repository secret ODIE_API_URL or ODIE_INTERNAL_TOKEN, see docs/deploy.md, section 9"
+            exit 1
+          fi
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
@@ -34,13 +54,15 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
+      # The API may have to start first. The inputs are passed as variables, never pasted into
+      # the script, so that they cannot run as commands.
       - name: Refresh the board
         env:
-          ODIE_API_URL: ${{ secrets.ODIE_API_URL }}
-          ODIE_INTERNAL_TOKEN: ${{ secrets.ODIE_INTERNAL_TOKEN }}
+          ODIE_BOARD_MAX_MATCHES: ${{ inputs.max_matches || vars.ODIE_BOARD_MAX_MATCHES || '8' }}
+          WINDOW_HOURS: ${{ inputs.window_hours || '24' }}
         run: |
-          if [ -z "$ODIE_API_URL" ] || [ -z "$ODIE_INTERNAL_TOKEN" ]; then
-            echo "Set the repository secrets ODIE_API_URL and ODIE_INTERNAL_TOKEN, see README." >&2
-            exit 1
-          fi
-          uv run --locked python -m scripts.refresh_board --api-url "$ODIE_API_URL" --internal-token "$ODIE_INTERNAL_TOKEN" --max-matches 8 --json
+          uv run --locked python -m scripts.refresh_board \
+            --window-hours "$WINDOW_HOURS" \
+            --max-matches "$ODIE_BOARD_MAX_MATCHES" \
+            --wait-healthz 180 \
+            --json

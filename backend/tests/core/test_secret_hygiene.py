@@ -90,6 +90,7 @@ def test_env_files_are_not_committed() -> None:
     committed = [
         path
         for path in listing
-        if re.search(r"(^|/)[^/]*\.env(\.[^/]*)?$", path) and not path.endswith(".env.example")
+        if re.search(r"(^|/)[^/]*\.env(\.[^/]*)?$", path)
+        and not path.endswith((".env.example", ".env.production.example"))
     ]
     assert not committed, f"committed environment files: {committed}"

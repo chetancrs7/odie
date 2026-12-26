@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI
 from pydantic import SecretStr
 
-from app.core.config import get_settings
+from app.core.config import DEFAULT_GUEST_TOKEN_SECRET, get_settings
 
 
 async def test_guest_token_works_for_me(client: httpx.AsyncClient) -> None:
@@ -124,7 +124,7 @@ def test_docs_list_tags_and_the_stream(app: FastAPI) -> None:
 
 
 def test_production_refuses_default_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.main import DEFAULT_GUEST_TOKEN_SECRET, create_app
+    from app.main import create_app
 
     settings = get_settings()
     monkeypatch.setattr(settings, "app_env", "production")

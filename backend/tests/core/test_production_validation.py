@@ -12,7 +12,8 @@ from app.core.config import (
     Settings,
     get_settings,
 )
-from app.main import _validate_production_settings, create_app
+from app.core.prod_checks import validate_production_settings
+from app.main import create_app
 
 VALID: dict[str, Any] = {
     "app_env": "production",
@@ -34,7 +35,7 @@ VALID: dict[str, Any] = {
 
 
 def validate(**changes: Any) -> list[str]:
-    return _validate_production_settings(get_settings().model_copy(update={**VALID, **changes}))
+    return validate_production_settings(get_settings().model_copy(update={**VALID, **changes}))
 
 
 def test_valid_settings(caplog: pytest.LogCaptureFixture) -> None:

@@ -12,6 +12,7 @@ paths = [
   '''^infra/keycloak/realm-export\.json$''',
   '''^\.env\.example$''',
   '''^backend/\.env\.example$''',
+  '''^\.env\.production\.example$''',
   '''^backend/tests/.*''',
   '''^docs/.*''',
   '''^README\.md$''',
