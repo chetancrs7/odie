@@ -86,6 +86,49 @@ jobs:
       - name: Print eval report
         run: uv run python -m scripts.run_evals
 
+  # Looks for committed secrets and for dependencies with known vulnerabilities.
+  security:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Lets gitleaks list the commits of a pull request.
+      pull-requests: read
+    env:
+      UV_PYTHON: "3.11"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # gitleaks scans commits, so it needs the history.
+          fetch-depth: 0
+      - name: gitleaks (secret scan)
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+          # The first with [[allowlists]] is 8.25.
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          # Only organizations need a GITLEAKS_LICENSE.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      # Informational for now: a new vulnerability in some dependency must not block every pull
+      # request. requirements.txt lists all packages with versions, so nothing is installed.
+      - name: pip-audit (dependency scan)
+        working-directory: backend
+        continue-on-error: true
+        run: uvx pip-audit@2.10.1 -r requirements.txt --no-deps --disable-pip
+      - name: Install backend deps
+        working-directory: backend
+        run: uv sync --locked
+      - name: Source secret-pattern scan
+        working-directory: backend
+        run: uv run pytest tests/core/test_secret_hygiene.py -v
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
