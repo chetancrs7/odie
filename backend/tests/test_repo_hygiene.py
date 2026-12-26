@@ -62,6 +62,7 @@ def test_template_is_safe_apart_from_its_placeholders(monkeypatch: pytest.Monkey
     settings = Settings(_env_file=TEMPLATE)  # type: ignore[call-arg]
     assert settings.app_env == "production"
     assert settings.auto_migrate_on_startup is True
+    assert settings.trusted_proxy_count == 1
     # The quotes around it are not part of the value.
     assert settings.cors_allow_origin_regex == r"https://[a-z0-9-]+\.vercel\.app"
     problems = validate_production_settings(settings)
