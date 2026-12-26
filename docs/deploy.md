@@ -166,6 +166,16 @@ curl -s $API/api/v1/readyz    # {"status":"ready","db":"ok"}
 
 `$API/docs` shows the Swagger UI. Cloud Run [reserves some paths that end in "z"](https://cloud.google.com/run/docs/known-issues). If `healthz` returns an error page from Google, see [Troubleshooting](#11-troubleshooting).
 
+Check that nobody can avoid the guest limit with a false address. Google does not document that Cloud Run adds the real address at the end of `X-Forwarded-For`, so do this before a public launch:
+
+```bash
+for i in $(seq 11); do
+  curl -s -o /dev/null -w '%{http_code}\n' -X POST -H "X-Forwarded-For: 192.0.2.$i" $API/api/v1/guest-token
+done
+```
+
+The last line must be `429`. After that, a request from another network, such as a phone, must still return `200`. Your own address gets no new guest tokens for an hour.
+
 ## 9. The board and its schedule
 
 1. In the GitHub repository, open **Settings > Secrets and variables > Actions** and add two secrets:
@@ -225,7 +235,7 @@ Logs: `gcloud run services logs read odie-api --region "$REGION" --limit 100`
 - **Cold starts.** Without requests the container stops, and the next request waits until a new one has started. `--min-instances 1` avoids this but costs money.
 - **One container.** Analyses run one after the other. More containers need a shared store for rate limits and the lock.
 - **Rate limits restart with the container**, so guests can get more than their limit after a pause.
-- **The guest limit per IP address can be avoided** by sending a false `X-Forwarded-For` header, see [the architecture notes](architecture.md#rate-limits). Cloud Run adds the real address at the end of that header, but the API reads the first one. Fix this before a public launch.
+- **The guest limit per IP address depends on `TRUSTED_PROXY_COUNT`**, see [the architecture notes](architecture.md#rate-limits). 1 is for Cloud Run alone. A load balancer in front of it adds two addresses, so it needs 2, and the `run.app` address must then be closed with `--ingress internal-and-cloud-load-balancing`.
 - **Traces may arrive late.** The container only gets CPU time while it answers requests, and Langfuse sends traces in the background.
 - **Made-up odds.** Without a valid odds key, or if The Odds API fails, the board shows synthetic matches. `ODDS_USE_SYNTHETIC_FALLBACK=false` turns that off.
 - **Neon sleeps** after 5 minutes without queries. The first query then takes a little longer.

@@ -824,7 +824,8 @@ Accuracy is the share of `verdict_right = true` among the user's answers to that
 Guests are also counted per IP address, because a new token would otherwise reset the limit. People behind one shared address share it.
 
 - The counts are in memory: a restart clears them, and processes do not share them. More containers need a shared store such as Upstash Redis behind `SlidingWindowLimiter`.
-- The IP address is the first one in `X-Forwarded-For`, which a caller can fake. The limits slow abuse down but do not stop a determined attacker. Before a public launch, use the entry that the hosting proxy sets itself, which on Cloud Run is the last one.
+- The IP address comes from `X-Forwarded-For`. Each proxy adds the address it was called from at the end, and everything before that can be made up by the caller. `TRUSTED_PROXY_COUNT` says how many proxies are in front of the API, and the entry that many places from the end counts. With 0, the default, or if the header is missing or too short, it is the address of the connection.
+- The limits slow abuse down but do not stop someone with many IP addresses.
 
 ### Guardrails
 
