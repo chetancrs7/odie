@@ -15,8 +15,8 @@ export type OdieAuthValue = {
   canSignIn: boolean
   /** Why signing in failed */
   error: Error | null
-  /** Go to the sign-in provider, and afterwards to the given page. */
-  signIn: (next?: string) => Promise<void>
+  /** Go to the sign-in provider, and afterwards to the given page. The email is filled in there. */
+  signIn: (next?: string, email?: string) => Promise<void>
   signOut: () => Promise<void>
   startGuest: () => Promise<void>
   getToken: () => string | null
