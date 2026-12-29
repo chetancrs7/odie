@@ -1,0 +1,24 @@
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  /* COLORS.bg. Mantine's variable is still another gray until the theme has loaded. */
+  background: #0b1220;
+  color: var(--mantine-color-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Numbers that line up below each other, such as odds */
+.mono {
+  font-family: var(--mantine-font-family-monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--mantine-color-teal-4);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px rgb(45 212 191 / 15%);
+}

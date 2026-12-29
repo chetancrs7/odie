@@ -1,19 +1,18 @@
-import { createTheme, type MantineColorScheme, type MantineColorsTuple } from '@mantine/core'
+import { Badge, Button, Card, createTheme, type MantineColorsTuple } from '@mantine/core'
 
-// Mantine v7 takes the color scheme from MantineProvider, not from createTheme.
-export const colorScheme: MantineColorScheme = 'dark'
+import { COLORS } from './colors'
 
 // Mantine's dark scheme reads fixed slots of this palette:
 // 0 = text, 2 = dimmed text, 4 = borders, 6 = elevated surfaces, 7 = page background.
 const dark: MantineColorsTuple = [
-  '#E5E7EB', // text primary
+  COLORS.text,
   '#CBD5E1',
-  '#94A3B8', // text muted
+  COLORS.textMuted,
   '#64748B',
-  '#26344F',
-  '#1A2640',
-  '#111A2E', // elevated surface
-  '#0B1220', // dark background
+  COLORS.border,
+  COLORS.surfaceAlt,
+  COLORS.surface,
+  COLORS.bg,
   '#080D18',
   '#050810',
 ]
@@ -24,8 +23,8 @@ const teal: MantineColorsTuple = [
   '#CCFBF1',
   '#99F6E4',
   '#5EEAD4',
-  '#2DD4BF',
-  '#14B8A6',
+  COLORS.teal,
+  COLORS.tealDim,
   '#0D9488',
   '#0F766E',
   '#115E59',
@@ -39,7 +38,7 @@ const rose: MantineColorsTuple = [
   '#FECDD3',
   '#FDA4AF',
   '#FB7185',
-  '#F43F5E',
+  COLORS.rose,
   '#E11D48',
   '#BE123C',
   '#9F1239',
@@ -53,7 +52,7 @@ const emerald: MantineColorsTuple = [
   '#A7F3D0',
   '#6EE7B7',
   '#34D399',
-  '#10B981',
+  COLORS.emerald,
   '#059669',
   '#047857',
   '#065F46',
@@ -67,16 +66,37 @@ const amber: MantineColorsTuple = [
   '#FDE68A',
   '#FCD34D',
   '#FBBF24',
-  '#F59E0B',
+  COLORS.amber,
   '#D97706',
   '#B45309',
   '#92400E',
   '#78350F',
 ]
 
+const fontFamily = 'Inter, system-ui, sans-serif'
+
 export const theme = createTheme({
   primaryColor: 'teal',
-  primaryShade: { light: 6, dark: 4 },
-  fontFamily: 'Inter, system-ui, sans-serif',
+  // One shade, because autoContrast always uses the one for the light scheme.
+  primaryShade: 4,
+  // Dark text on bright buttons. White on this teal would be hard to read.
+  autoContrast: true,
+  defaultRadius: 'md',
+  fontFamily,
+  fontFamilyMonospace: '"JetBrains Mono", ui-monospace, monospace',
+  headings: {
+    fontFamily,
+    fontWeight: '700',
+    sizes: {
+      h1: { fontSize: '2.5rem', lineHeight: '1.15' },
+      h2: { fontSize: '1.75rem', lineHeight: '1.25' },
+      h3: { fontSize: '1.25rem', lineHeight: '1.35' },
+    },
+  },
   colors: { dark, teal, rose, emerald, amber },
+  components: {
+    Card: Card.extend({ defaultProps: { withBorder: true, radius: 'lg', padding: 'lg' } }),
+    Badge: Badge.extend({ defaultProps: { radius: 'sm' } }),
+    Button: Button.extend({ defaultProps: { radius: 'md' } }),
+  },
 })
