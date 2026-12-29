@@ -1,0 +1,21 @@
+.start {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  max-width: 360px;
+}
+.finding {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: 16px;
+  padding: 16px 0 15px;
+}
+.source {
+  padding: 10px 0 9px;
+}
+@media (max-width: 599px) {
+  .finding {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
