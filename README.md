@@ -76,6 +76,32 @@ The API runs as a Docker container on Google Cloud Run, with Neon for Postgres, 
 - **Settings:** [`.env.production.example`](.env.production.example) lists and explains all of them. GitHub Actions needs the secrets `ODIE_API_URL` and `ODIE_INTERNAL_TOKEN`, which the last two commands also read.
 - **Cold starts:** without requests the container stops, so the first request after a pause takes longer. `/api/v1/healthz` is a cheap way to wake it up.
 
+## Frontend
+
+The web app is a single-page app with Vite, React 19, TypeScript and Mantine 7, made for Vercel. It talks to the API on Cloud Run. Visitors can sign in with an account or try it as a guest.
+
+```bash
+cd frontend
+cp .env.example .env
+npm ci
+npm run dev        # http://localhost:5173, passes /api on to http://localhost:8000
+npm run test
+npm run lint       # ESLint and Prettier; lint:fix repairs what it can
+npm run typecheck
+npm run build
+```
+
+It is built in four steps. Pages of later steps only show a placeholder until then.
+
+| Branch | Content |
+| --- | --- |
+| `feat/frontend-shell` (done) | Foundation, sign-in and guests, API and stream clients, landing, login and "How it works" |
+| `feat/frontend-core` | Dashboard, match analysis with odds chart and live progress, history, shared reports |
+| `feat/frontend-personalization` | Bet slip, claim check, depth, watchlist, notifications, feedback |
+| `feat/frontend-polish` | Settings, calibration, reliability, watchlist manager, mobile, accessibility, link previews |
+
+**[The frontend deployment guide](docs/deploy-frontend.md)** explains how to put it on Vercel.
+
 ## AWS simulation (LocalStack + Terraform)
 
 Odie's AWS pieces run on LocalStack, so the project uses real Terraform, IAM policies and `boto3` code without an AWS account or any cost. Terraform in `infra/terraform/` creates an S3 bucket for model artifacts, a DynamoDB table for odds ticks, an IAM role for the ingestion Lambda, an SSM parameter for the odds API key, a CloudWatch log group, and the ingestion Lambda with its EventBridge schedule.

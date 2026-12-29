@@ -68,7 +68,7 @@ The migrations turn on the `vector` extension and create the tables. They run wh
 1. Create a project and in it an application of the type User Agent with PKCE. Set its access tokens to JWT.
 2. `OIDC_ISSUER` is the address of the instance, **without** a slash at the end. `OIDC_CLIENT_ID` and `OIDC_AUDIENCE` are both the client ID.
 
-Add the web app's callback address to the allowed ones once it is known. Guests can use the API without any of this. The local Keycloak must not be used in production.
+Add the web app's callback address to the allowed ones once it is known, see [the frontend guide](deploy-frontend.md#3-deploy-to-vercel). Guests can use the API without any of this. The local Keycloak must not be used in production.
 
 ## 6. Settings
 
