@@ -39,7 +39,7 @@ def clean_state(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Start every test with unused rate limits and the default settings."""
     settings = get_settings()
     for name in type(settings).model_fields:
-        if name.startswith(("rate_limit_", "guardrails_")):
+        if name.startswith(("rate_limit_", "guardrails_", "trusted_proxy_")):
             monkeypatch.setattr(settings, name, type(settings).model_fields[name].default)
     monkeypatch.setattr(settings, "app_env", "local")
     monkeypatch.setattr(settings, "dev_auth_bypass_user", None)

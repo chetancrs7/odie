@@ -251,6 +251,6 @@ Findings on 2026-12-26, none of which Odie's code reaches:
 - pip-audit informs but does not block ([section 9](#9-dependencies-and-secrets-in-git)).
 - The LLM classifier lets claims through if it fails, and runs before the rate limit ([section 6](#6-guardrails)). A stricter mode is possible.
 - Repeated blocked claims have no consequences, and there is no list of blocked IP addresses.
-- Rate limits are kept in memory, and the IP address can be faked, see [the architecture notes](architecture.md#rate-limits).
+- Rate limits are kept in memory, and the IP address is only reliable with the right `TRUSTED_PROXY_COUNT`, see [the architecture notes](architecture.md#rate-limits).
 - There is no audit table. The logs `odie.http` and `odie.analysis` are the only record, and last as long as the host keeps them.
 - No penetration test has been done. Do one before a public launch with real users.

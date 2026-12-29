@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import NonNegativeInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -180,6 +180,9 @@ class Settings(BaseSettings):
     rate_limit_user_quick_per_hour: int = 30
     rate_limit_user_deep_per_hour: int = 20
     rate_limit_guest_token_per_hour: int = 10
+    # How many proxies in front of the API add the caller's address to X-Forwarded-For. With 0
+    # the header is ignored. A number that is too high lets callers fake their address.
+    trusted_proxy_count: NonNegativeInt = 0
 
     # Guardrails
     guardrails_enabled: bool = True
