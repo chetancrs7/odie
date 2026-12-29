@@ -1,9 +1,11 @@
-import { Button, Container, Loader, Stack, Text, Title } from '@mantine/core'
+import { Button, Loader } from '@mantine/core'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 
 import { forgetNextPath, readNextPath } from '@/auth/next'
 import { useAuth } from '@/auth/useAuth'
+import { EmptyState } from '@/components/ui'
+import { PATHS } from '@/utils/links'
 
 /** Where the sign-in provider sends the browser. The AuthProvider does the actual work. */
 export default function AuthCallbackPage() {
@@ -19,24 +21,30 @@ export default function AuthCallbackPage() {
 
   if (!isLoading && !isOidcUser) {
     // Opened without coming from the provider
-    if (!error) return <Navigate to="/login" replace />
+    if (!error) return <Navigate to={PATHS.login} replace />
     return (
-      <Container size="xs" py={80} ta="center" role="alert">
-        <Title order={2}>Signing in did not work</Title>
-        <Text c="dimmed" mt="sm">
-          It was cancelled or took too long. Please try again.
-        </Text>
-        <Button component={Link} to="/login" replace mt="lg">
-          Back to sign-in
-        </Button>
-      </Container>
+      <main role="alert">
+        <EmptyState
+          isPageTitle
+          title="Signing in did not work"
+          text="It was cancelled or took too long. Please try again."
+          action={
+            <Button component={Link} to={PATHS.login} replace>
+              Back to sign-in
+            </Button>
+          }
+        />
+      </main>
     )
   }
 
   return (
-    <Stack align="center" py={120} role="status">
-      <Loader aria-hidden="true" />
-      <Text c="dimmed">Signing you in…</Text>
-    </Stack>
+    <main role="status">
+      <EmptyState
+        isPageTitle
+        icon={<Loader size={24} color="var(--odie-text-primary)" />}
+        title="Signing you in"
+      />
+    </main>
   )
 }
