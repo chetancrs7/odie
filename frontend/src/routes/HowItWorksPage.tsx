@@ -1,9 +1,11 @@
-import { Accordion, Alert, Card, Container, Group, List, Stack, Text, Title } from '@mantine/core'
-import { TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import type { Verdict } from '@/api/types'
+import { PublicPage } from '@/components/PublicPage'
+import { Card, Rows } from '@/components/ui'
 import { VerdictBadge } from '@/components/VerdictBadge'
+
+import classes from './HowItWorksPage.module.css'
 
 const AGENTS = [
   ['Data Hunter', 'collects the match, its odds history and related news.'],
@@ -45,77 +47,65 @@ const VERDICTS: [Verdict, string][] = [
 
 export default function HowItWorksPage() {
   return (
-    <Container size="sm" py="xl">
-      <Stack gap={40}>
-        <Title order={1}>How Odie works</Title>
-        <Alert color="amber.5" icon={<TriangleAlert size={20} />} mt={-16}>
-          <Text fw={600}>Odie is an analytical tool, not betting advice.</Text>
-        </Alert>
-
-        <Section title="What Odie is">
-          <Text>
-            Betting odds change all the time before a football match. Odie looks at how they moved,
-            finds out why, and explains it in plain English, so that you understand the price before
-            you decide anything.
-          </Text>
-        </Section>
-
-        <Section title="What Odie is not">
-          <Text>
-            Odie is{' '}
-            <Text span fw={700}>
-              not betting advice
-            </Text>
-            . It does not place bets, does not promise profits and can be wrong. Never bet money
-            that you cannot afford to lose.
-          </Text>
-        </Section>
-
-        <Section title="The 4 agents">
-          <List spacing="sm">
-            {AGENTS.map(([name, text]) => (
-              <List.Item key={name}>
-                <Text span fw={600}>
-                  {name}
-                </Text>{' '}
-                {text}
-              </List.Item>
-            ))}
-          </List>
-          <Text>At the end, their findings are combined into one report with its sources.</Text>
-        </Section>
-
-        <Section title="Verdicts explained">
-          {VERDICTS.map(([verdict, text]) => (
-            <Card key={verdict} padding="md">
-              <Group align="flex-start" gap="md">
-                <VerdictBadge verdict={verdict} w={160} />
-                <Text flex="1 1 240px">{text}</Text>
-              </Group>
-            </Card>
+    <PublicPage>
+      <h1 className="t-report">How Odie works</h1>
+      <Section title="What Odie is">
+        <p className="t-reading">
+          Betting odds change all the time before a football match. Odie looks at how they moved,
+          finds out why, and explains it in plain English, so that you understand the price before
+          you decide anything.
+        </p>
+      </Section>
+      <Section title="What Odie is not">
+        <p className="t-reading">
+          Odie is an analytical tool, not betting advice. It does not place bets, does not promise
+          profits and can be wrong. Never bet money that you cannot afford to lose.
+        </p>
+      </Section>
+      <Section title="The agents">
+        <Rows>
+          {AGENTS.map(([name, text]) => (
+            <Entry key={name} name={<h3 className="t-strong">{name}</h3>} text={text} />
           ))}
-        </Section>
-
-        <Section title="Glossary">
-          <Accordion variant="separated" multiple>
-            {GLOSSARY.map(([term, definition]) => (
-              <Accordion.Item key={term} value={term}>
-                <Accordion.Control>{term}</Accordion.Control>
-                <Accordion.Panel>{definition}</Accordion.Panel>
-              </Accordion.Item>
-            ))}
-          </Accordion>
-        </Section>
-      </Stack>
-    </Container>
+        </Rows>
+        <p className="t-body c-secondary" style={{ marginTop: 12 }}>
+          At the end, their findings are combined into one report with its sources.
+        </p>
+      </Section>
+      <Section title="Verdicts">
+        <Rows>
+          {VERDICTS.map(([verdict, text]) => (
+            <Entry key={verdict} name={<VerdictBadge verdict={verdict} />} text={text} />
+          ))}
+        </Rows>
+      </Section>
+      <Section title="Glossary">
+        <Rows>
+          {GLOSSARY.map(([term, text]) => (
+            <Entry key={term} name={<h3 className="t-strong">{term}</h3>} text={text} />
+          ))}
+        </Rows>
+      </Section>
+    </PublicPage>
   )
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Stack component="section" gap="sm">
-      <Title order={2}>{title}</Title>
+    <Card padding={23}>
+      <h2 className="t-section" style={{ marginBottom: 6 }}>
+        {title}
+      </h2>
       {children}
-    </Stack>
+    </Card>
+  )
+}
+
+function Entry({ name, text }: { name: ReactNode; text: string }) {
+  return (
+    <div className={classes.entry}>
+      <div>{name}</div>
+      <p className="t-body c-secondary">{text.charAt(0).toUpperCase() + text.slice(1)}</p>
+    </div>
   )
 }

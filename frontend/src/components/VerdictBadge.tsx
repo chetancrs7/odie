@@ -1,25 +1,24 @@
-import { Badge, type BadgeProps } from '@mantine/core'
-import { Check, Clock, Minus, X } from 'lucide-react'
-
 import type { Verdict } from '@/api/types'
-import { VERDICT_STYLE } from '@/theme/colors'
+import { VERDICTS } from '@/utils/verdicts'
 
-const ICONS = { check: Check, x: X, clock: Clock, minus: Minus }
+import { Glyph } from './icons'
+import classes from './ui.module.css'
 
-export function VerdictBadge({ verdict, ...props }: { verdict: Verdict } & BadgeProps) {
-  const { label, color, icon } = VERDICT_STYLE[verdict]
-  const Icon = ICONS[icon]
+/** Old analyses may have a verdict that is not known here. It then counts as no signal. */
+export function VerdictBadge({ verdict }: { verdict: string }) {
+  const { label, icon, tone } =
+    verdict in VERDICTS ? VERDICTS[verdict as Verdict] : VERDICTS.NO_SIGNAL
+  const isPlain = tone === 'none'
   return (
-    <Badge
-      size="lg"
-      variant="light"
-      leftSection={<Icon size={14} aria-hidden="true" />}
-      {...props}
-      // Lightened, so that the text is readable on the tinted background
-      c={`color-mix(in srgb, ${color}, white 25%)`}
-      bg={`color-mix(in srgb, ${color}, transparent 82%)`}
+    <span
+      className={`${classes.badge} ${isPlain ? classes.outlined : ''} t-caption-strong`}
+      style={{
+        color: `var(--odie-verdict-${tone}-text)`,
+        background: isPlain ? undefined : `var(--odie-verdict-${tone}-bg)`,
+      }}
     >
+      <Glyph icon={icon} size={14} />
       {label}
-    </Badge>
+    </span>
   )
 }

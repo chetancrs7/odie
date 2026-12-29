@@ -10,13 +10,17 @@ import { clearExpiredGuestSession } from '@/auth/guest'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { queryClient } from '@/config/queryClient'
 import { router } from '@/routes'
-import { theme } from '@/theme/mantine-theme'
+import { cssVariablesResolver, theme } from '@/theme/mantine-theme'
 
 export function renderApp(container: HTMLElement): void {
   clearExpiredGuestSession()
   createRoot(container).render(
     <StrictMode>
-      <MantineProvider theme={theme} forceColorScheme="dark">
+      <MantineProvider
+        theme={theme}
+        cssVariablesResolver={cssVariablesResolver}
+        defaultColorScheme="auto"
+      >
         <Notifications position="top-right" />
         <ErrorBoundary>
           <QueryClientProvider client={queryClient}>

@@ -1,0 +1,120 @@
+.pipeline {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.step {
+  position: relative;
+  padding-right: 12px;
+}
+.node {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid var(--odie-border-strong);
+  border-radius: 50%;
+  background: var(--odie-bg-subtle);
+  color: var(--odie-text-secondary);
+}
+.node[data-state='done'] {
+  border-color: var(--odie-bg-ink);
+  background: var(--odie-bg-ink);
+  color: var(--odie-text-on-ink);
+}
+.node[data-state='running'] {
+  border-color: var(--odie-text-primary);
+  background: var(--odie-bg-surface);
+  color: var(--odie-text-primary);
+}
+.node[data-state='failed'] {
+  border-color: var(--odie-verdict-trap-text);
+  background: var(--odie-bg-surface);
+  color: var(--odie-verdict-trap-text);
+}
+.node[data-state='running'] svg {
+  animation: turn 1.2s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .node[data-state='running'] svg {
+    animation: none;
+  }
+}
+/* The line to the next step */
+.step:not(:last-child)::before {
+  position: absolute;
+  top: 12px;
+  left: 26px;
+  right: 0;
+  height: 1.5px;
+  background: var(--odie-border-strong);
+  content: '';
+}
+.step[data-state='done']:not(:last-child)::before {
+  background: var(--odie-bg-ink);
+}
+.text {
+  display: grid;
+  gap: 2px;
+  margin-top: 8px;
+}
+.waiting {
+  color: var(--odie-text-secondary);
+}
+.rail > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 12px;
+  padding-bottom: 18px;
+}
+.rail > li:last-child {
+  padding-bottom: 0;
+}
+.rail > li:not(:last-child)::before {
+  position: absolute;
+  top: 26px;
+  bottom: 0;
+  left: 12px;
+  width: 1.5px;
+  background: var(--odie-bg-ink);
+  content: '';
+}
+.railText {
+  padding-top: 4px;
+}
+.railHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+@media (max-width: 599px) {
+  .pipeline {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .step {
+    display: grid;
+    grid-template-columns: 26px 1fr;
+    gap: 12px;
+  }
+  .step:not(:last-child)::before {
+    top: 26px;
+    left: 12px;
+    right: auto;
+    bottom: -16px;
+    width: 1.5px;
+    height: auto;
+  }
+  .text {
+    margin-top: 4px;
+  }
+}

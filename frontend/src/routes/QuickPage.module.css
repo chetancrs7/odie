@@ -1,0 +1,32 @@
+.verdict {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+  align-self: stretch;
+  min-width: 0;
+  padding: 23px;
+  border: 1px solid var(--odie-border-default);
+  border-radius: 8px;
+  background: var(--odie-bg-surface);
+}
+.check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 8px;
+  padding: 10px 0 9px;
+}
+.market td {
+  height: 44px;
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+.market td:nth-child(5) {
+  padding-left: 16px;
+}
+@media (max-width: 599px) {
+  .check {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}

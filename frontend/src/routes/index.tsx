@@ -1,47 +1,63 @@
-import { createBrowserRouter, type RouteObject } from 'react-router'
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 
-import { AppShell } from '@/components/AppShell'
+import { AppFrame, AppShell } from '@/components/AppShell'
+import { PATHS } from '@/utils/links'
 
 import AuthCallbackPage from './AuthCallbackPage'
+import BoardPage from './BoardPage'
 import CalibrationPage from './CalibrationPage'
-import DashboardPage from './DashboardPage'
+import ClaimPage from './ClaimPage'
+import DeepPage from './DeepPage'
+import FeedbackPage from './FeedbackPage'
 import { RequireAuth, RequireUser } from './guards'
 import HistoryPage from './HistoryPage'
 import HowItWorksPage from './HowItWorksPage'
-import LandingPage from './LandingPage'
 import LoginPage from './LoginPage'
-import MatchAnalysisPage from './MatchAnalysisPage'
 import NotFoundPage from './NotFoundPage'
+import OddsPage from './OddsPage'
+import QuickPage from './QuickPage'
 import ReportPage from './ReportPage'
+import RiskPage from './RiskPage'
 import RouteErrorPage from './RouteErrorPage'
-import SettingsPage from './SettingsPage'
+import SharedPage from './SharedPage'
+import SlipPage from './SlipPage'
 import WatchlistPage from './WatchlistPage'
 
 export const routes: RouteObject[] = [
   {
-    path: '/',
-    element: <AppShell />,
+    element: <AppFrame />,
     errorElement: <RouteErrorPage />,
     children: [
-      { index: true, element: <LandingPage /> },
-      { path: 'how-it-works', element: <HowItWorksPage /> },
-      { path: 'login', element: <LoginPage /> },
-      { path: 'callback', element: <AuthCallbackPage /> },
-      { path: 'report/:shareToken', element: <ReportPage /> },
+      { path: '/', element: <Navigate to={PATHS.board} replace /> },
+      { path: PATHS.login, element: <LoginPage /> },
+      { path: '/callback', element: <AuthCallbackPage /> },
+      { path: '/report/:shareToken', element: <ReportPage /> },
+      { path: PATHS.howItWorks, element: <HowItWorksPage /> },
       {
         element: <RequireAuth />,
         children: [
-          { path: 'dashboard', element: <DashboardPage /> },
-          { path: 'match/:matchId', element: <MatchAnalysisPage /> },
-          { path: 'history', element: <HistoryPage /> },
-        ],
-      },
-      {
-        element: <RequireUser />,
-        children: [
-          { path: 'watchlist', element: <WatchlistPage /> },
-          { path: 'calibration', element: <CalibrationPage /> },
-          { path: 'settings', element: <SettingsPage /> },
+          {
+            element: <AppShell />,
+            children: [
+              { path: PATHS.board, element: <BoardPage /> },
+              { path: PATHS.odds, element: <OddsPage /> },
+              { path: PATHS.quick, element: <QuickPage /> },
+              { path: PATHS.deep, element: <DeepPage /> },
+              { path: PATHS.history, element: <HistoryPage /> },
+              { path: PATHS.shared, element: <SharedPage /> },
+              { path: PATHS.slip, element: <SlipPage /> },
+              { path: PATHS.claim, element: <ClaimPage /> },
+              {
+                element: <RequireUser />,
+                children: [
+                  { path: PATHS.watchlist, element: <WatchlistPage /> },
+                  { path: PATHS.feedback, element: <FeedbackPage /> },
+                  { path: PATHS.risk, element: <RiskPage /> },
+                  { path: PATHS.calibration, element: <CalibrationPage /> },
+                ],
+              },
+            ],
+          },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

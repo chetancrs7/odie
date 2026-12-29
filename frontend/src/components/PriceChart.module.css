@@ -1,0 +1,40 @@
+.chart {
+  position: relative;
+  min-width: 0;
+  /* Until the width is measured, the drawing can be too wide. */
+  overflow-x: clip;
+}
+.chart svg {
+  display: block;
+  overflow: visible;
+}
+.chart text {
+  font-size: 12px;
+  fill: var(--odie-text-secondary);
+}
+.chart text[data-strong] {
+  font-weight: 600;
+  fill: var(--odie-text-primary);
+}
+.chart text[data-note] {
+  font-weight: 600;
+}
+.name {
+  cursor: pointer;
+}
+.tooltip {
+  position: absolute;
+  top: 24px;
+  z-index: 1;
+  min-width: 140px;
+  padding: 8px 12px;
+  border: 1px solid var(--odie-border-strong);
+  border-radius: 6px;
+  background: var(--odie-bg-surface);
+  pointer-events: none;
+}
+.tooltip div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}

@@ -1,15 +1,16 @@
-import { Button, Container, Text, Title } from '@mantine/core'
+import { Button } from '@mantine/core'
+
+import { EmptyState } from './ui'
 
 export function ErrorFallback() {
   return (
-    <Container size="sm" py={80} ta="center" role="alert">
-      <Title order={2}>Something went wrong</Title>
-      <Text c="dimmed" mt="sm">
-        An unexpected error stopped this page. Reloading it usually helps.
-      </Text>
-      <Button mt="lg" onClick={() => window.location.reload()}>
-        Reload
-      </Button>
-    </Container>
+    <main role="alert">
+      <EmptyState
+        isPageTitle
+        title="Something went wrong"
+        text="An unexpected error stopped this page. Reloading it usually helps."
+        action={<Button onClick={() => window.location.reload()}>Reload</Button>}
+      />
+    </main>
   )
 }

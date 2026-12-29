@@ -1,16 +1,16 @@
-import { Button, Container, Text, Title } from '@mantine/core'
-import { Link } from 'react-router'
+import { PublicPage } from '@/components/PublicPage'
+import { Card, EmptyState } from '@/components/ui'
 
 export default function NotFoundPage() {
   return (
-    <Container size="sm" py={80} ta="center">
-      <Title order={1}>404 — Page not found</Title>
-      <Text c="dimmed" mt="sm">
-        The page you&apos;re looking for doesn&apos;t exist.
-      </Text>
-      <Button component={Link} to="/" mt="lg">
-        Take me home
-      </Button>
-    </Container>
+    <PublicPage>
+      <Card>
+        <EmptyState
+          isPageTitle
+          title="Page not found"
+          text="The page you are looking for does not exist."
+        />
+      </Card>
+    </PublicPage>
   )
 }

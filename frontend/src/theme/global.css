@@ -1,24 +1,276 @@
-html,
-body,
-#root {
-  height: 100%;
-}
-
 body {
-  /* COLORS.bg. Mantine's variable is still another gray until the theme has loaded. */
-  background: #0b1220;
-  color: var(--mantine-color-text);
+  margin: 0;
+  background: var(--odie-bg-canvas);
+  color: var(--odie-text-primary);
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Numbers that line up below each other, such as odds */
-.mono {
-  font-family: var(--mantine-font-family-monospace);
-  font-variant-numeric: tabular-nums;
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+a {
+  color: inherit;
 }
 
 :focus-visible {
-  outline: 2px solid var(--mantine-color-teal-4);
+  outline: 2px solid var(--odie-text-primary);
   outline-offset: 2px;
-  box-shadow: 0 0 0 6px rgb(45 212 191 / 15%);
+}
+
+/* The design's text styles */
+.t-report {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 36px;
+  letter-spacing: -0.01em;
+}
+.t-page {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: -0.01em;
+}
+.t-figure {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.t-section {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.t-reading {
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 26px;
+}
+.t-body {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 21px;
+}
+.t-strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.t-small {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.t-small-medium {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.t-small-strong {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.t-caption {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+.t-caption-strong {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.c-primary {
+  color: var(--odie-text-primary);
+}
+.c-secondary {
+  color: var(--odie-text-secondary);
+}
+.c-tertiary {
+  color: var(--odie-text-tertiary);
+}
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Text of a report. The Markdown in it becomes plain HTML elements. */
+.narrative {
+  font-size: 16px;
+  line-height: 26px;
+  overflow-wrap: anywhere;
+}
+.narrative-plain {
+  white-space: pre-wrap;
+}
+.narrative > :first-child {
+  margin-top: 0;
+}
+.narrative h3,
+.narrative h4 {
+  margin: 28px 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.narrative p,
+.narrative ul,
+.narrative ol {
+  margin: 8px 0;
+}
+.narrative ul {
+  padding-left: 20px;
+  list-style: disc;
+}
+.narrative ol {
+  padding-left: 20px;
+  list-style: decimal;
+}
+.narrative strong {
+  font-weight: 600;
+}
+.narrative blockquote {
+  margin: 12px 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--odie-border-strong);
+  color: var(--odie-text-secondary);
+}
+
+/* Mantine's components in the look of the design */
+.mantine-Button-root {
+  height: auto;
+  min-height: 34px;
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+/* Buttons without a variant are the filled ones. */
+.mantine-Button-root:not([data-variant], [data-disabled], :disabled) {
+  background: var(--odie-bg-ink);
+  color: var(--odie-text-on-ink);
+}
+.mantine-Button-root[data-variant='default'] {
+  min-height: 36px;
+  border-color: var(--odie-border-strong);
+}
+.mantine-Button-root[data-disabled],
+.mantine-Button-root:disabled {
+  border: 1px solid var(--odie-border-default);
+  background: var(--odie-bg-subtle);
+  color: var(--odie-text-tertiary);
+}
+.mantine-Button-label {
+  white-space: normal;
+}
+.mantine-Button-section[data-position='left'] {
+  margin-inline-end: 8px;
+}
+.mantine-Group-root {
+  min-width: 0;
+  max-width: 100%;
+}
+.mantine-SegmentedControl-root {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--odie-bg-selected);
+}
+.mantine-SegmentedControl-indicator {
+  border-radius: 4px;
+  background: var(--odie-bg-surface);
+  box-shadow: none;
+}
+.mantine-SegmentedControl-control + .mantine-SegmentedControl-control {
+  margin-left: 4px;
+}
+.mantine-SegmentedControl-control::before {
+  display: none;
+}
+.mantine-SegmentedControl-label {
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--odie-text-secondary);
+}
+.mantine-SegmentedControl-label[data-active] {
+  color: var(--odie-text-primary);
+}
+.mantine-Input-input {
+  border-color: var(--odie-border-strong);
+  border-radius: 6px;
+  background: var(--odie-bg-surface);
+}
+.mantine-Input-input:focus {
+  border-color: var(--odie-text-primary);
+}
+/* Fields in forms are larger than the ones in toolbars. */
+.mantine-InputWrapper-root:has(.mantine-InputWrapper-label) .mantine-Input-input {
+  min-height: 40px;
+  padding-inline-start: 11px;
+  font-size: 14px;
+}
+.mantine-InputWrapper-label {
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.mantine-Switch-track {
+  width: 36px;
+  min-width: 36px;
+  height: 20px;
+  border: 0;
+  background: var(--odie-border-strong);
+  cursor: pointer;
+}
+.mantine-Switch-input:checked + .mantine-Switch-track {
+  background: var(--odie-bg-ink);
+}
+.mantine-Switch-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  background: var(--odie-bg-surface);
+}
+.mantine-Switch-input:disabled + .mantine-Switch-track {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.shell {
+  display: flex;
+  min-height: 100dvh;
+}
+@media (max-width: 767px) {
+  .shell {
+    display: block;
+  }
+}
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 6px 16px;
+  background: var(--odie-verdict-wait-bg);
 }

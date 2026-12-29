@@ -1,0 +1,52 @@
+.table th:nth-child(1) {
+  width: 119px;
+}
+.table th:nth-child(3) {
+  width: 128px;
+}
+.table th:nth-child(4) {
+  width: 60px;
+}
+.table th:nth-child(5) {
+  width: 116px;
+}
+.table th:nth-child(6) {
+  width: 76px;
+}
+.table th:nth-child(7) {
+  width: 76px;
+}
+.table th:nth-child(8) {
+  width: 88px;
+}
+.table th:nth-child(9) {
+  width: 168px;
+}
+.table td {
+  height: 56px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+.table th {
+  padding-top: 9px;
+  padding-bottom: 10px;
+}
+.table td:is(:first-child, :last-child) {
+  white-space: nowrap;
+}
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 0 19px;
+  border-top: 1px solid var(--odie-border-default);
+}
+.more {
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+}

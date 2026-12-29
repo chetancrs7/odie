@@ -1,45 +1,53 @@
-import { Anchor, Button, Card, Container, Stack, Text, Title } from '@mantine/core'
+import { Button, Group } from '@mantine/core'
+import { IconLock } from '@tabler/icons-react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router'
 
 import { loginPath } from '@/auth/next'
 import { useAuth } from '@/auth/useAuth'
-import { PageSkeleton } from '@/components/LoadingStates'
+import { Glyph } from '@/components/icons'
+import { Card, EmptyState, Page } from '@/components/ui'
+import { PATHS } from '@/utils/links'
+
+const TITLES: Record<string, string> = {
+  [PATHS.watchlist]: 'Watchlist and alerts',
+  [PATHS.feedback]: 'Feedback',
+  [PATHS.risk]: 'Risk profile',
+  [PATHS.calibration]: 'Calibration',
+}
 
 /** For pages that need a token, of a user or a guest. */
 export function RequireAuth() {
   const { isLoading, isAuthenticated } = useAuth()
   const { pathname, search } = useLocation()
-  if (isLoading) return <PageSkeleton />
+  if (isLoading) return <div role="status" aria-label="Loading" />
   if (!isAuthenticated) return <Navigate to={loginPath(pathname + search)} replace />
   return <Outlet />
 }
 
 /** For pages that need an account. Guests see why, instead of being sent away. */
 export function RequireUser() {
-  const { isLoading, isOidcUser, isGuest } = useAuth()
+  const { isOidcUser } = useAuth()
   const { pathname, search } = useLocation()
-  if (isLoading) return <PageSkeleton />
   if (isOidcUser) return <Outlet />
-  if (isGuest) return <SignInRequiredCard next={pathname + search} />
-  return <Navigate to={loginPath(pathname + search)} replace />
-}
-
-function SignInRequiredCard({ next }: { next: string }) {
-  const { signIn, canSignIn } = useAuth()
   return (
-    <Container size="xs" py={80}>
+    <Page title={TITLES[pathname] ?? 'Account needed'}>
       <Card>
-        <Stack align="center" ta="center">
-          <Title order={2}>Sign in to access this page</Title>
-          <Text c="dimmed">This page needs a full account. Sign in to continue.</Text>
-          <Button onClick={() => void signIn(next)} disabled={!canSignIn}>
-            Sign in
-          </Button>
-          <Anchor component={Link} to="/dashboard" size="sm">
-            or continue as guest
-          </Anchor>
-        </Stack>
+        <EmptyState
+          icon={<Glyph icon={IconLock} size={24} />}
+          title="Sign in to access this page"
+          text="Odie keeps this with your account, so it is not available to guests."
+          action={
+            <Group gap={8} justify="center">
+              <Button component={Link} to={loginPath(pathname + search)}>
+                Sign in
+              </Button>
+              <Button component={Link} to={PATHS.board} variant="default">
+                Back to the match board
+              </Button>
+            </Group>
+          }
+        />
       </Card>
-    </Container>
+    </Page>
   )
 }

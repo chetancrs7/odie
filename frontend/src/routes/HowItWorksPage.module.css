@@ -1,0 +1,11 @@
+.entry {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 4px 16px;
+  padding: 10px 0 9px;
+}
+@media (max-width: 599px) {
+  .entry {
+    grid-template-columns: 1fr;
+  }
+}

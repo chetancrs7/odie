@@ -1,0 +1,25 @@
+.recent {
+  padding: 12px 0 11px;
+}
+.recentRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+.part {
+  margin-top: 16px;
+  padding-top: 15px;
+  border-top: 1px solid var(--odie-border-default);
+}
+.partHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.quote {
+  overflow-wrap: anywhere;
+}

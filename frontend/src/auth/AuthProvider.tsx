@@ -108,7 +108,7 @@ function SessionProvider({
   }, [oidcError])
 
   const signIn = useCallback(
-    async (next = '/dashboard') => {
+    async (next = '/dashboard', email?: string) => {
       if (!oidc) {
         notifications.show({
           color: 'yellow',
@@ -118,7 +118,7 @@ function SessionProvider({
         return
       }
       rememberNextPath(next)
-      await oidc.signinRedirect()
+      await oidc.signinRedirect(email ? { login_hint: email } : undefined)
     },
     [oidc],
   )
