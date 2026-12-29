@@ -91,14 +91,20 @@ npm run typecheck
 npm run build
 ```
 
-It is built in four steps. Pages of later steps only show a placeholder until then.
+The design comes from the "Odie web app" file in Figma, in a light and a dark version. Its colors and text sizes are in `src/theme/tokens.css` and `src/theme/global.css`.
 
-| Branch | Content |
-| --- | --- |
-| `feat/frontend-shell` (done) | Foundation, sign-in and guests, API and stream clients, landing, login and "How it works" |
-| `feat/frontend-core` | Dashboard, match analysis with odds chart and live progress, history, shared reports |
-| `feat/frontend-personalization` | Bet slip, claim check, depth, watchlist, notifications, feedback |
-| `feat/frontend-polish` | Settings, calibration, reliability, watchlist manager, mobile, accessibility, link previews |
+| Page | Path | Open to |
+| --- | --- | --- |
+| Match board | `/dashboard` | Guests and users |
+| Odds history, quick analysis, deep analysis | `/odds`, `/quick`, `/deep` | Guests and users |
+| History, shared reports | `/history`, `/shared` | Guests and users |
+| Bet slip check, claim check | `/bet-slip`, `/claim` | Guests and users |
+| Watchlist, feedback, risk profile, calibration | `/watchlist`, `/feedback`, `/risk-profile`, `/calibration` | Users |
+| Shared report, how it works, sign-in | `/report/:shareToken`, `/how-it-works`, `/login` | Everyone |
+
+A deep analysis keeps running while you move between pages, and stops when the tab is closed. Controls that the API does not support yet, such as email alerts or quiet hours, are shown but switched off.
+
+The charts are plain SVG, and `react-markdown` shows the text of the reports.
 
 **[The frontend deployment guide](docs/deploy-frontend.md)** explains how to put it on Vercel.
 
