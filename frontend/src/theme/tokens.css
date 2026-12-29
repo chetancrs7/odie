@@ -1,0 +1,52 @@
+/* The design's variables, under the same names as in Figma. */
+:root {
+  --odie-bg-canvas: #f4f6f7;
+  --odie-bg-surface: #ffffff;
+  --odie-bg-subtle: #f0f3f5;
+  --odie-bg-selected: #e6ebef;
+  --odie-bg-ink: #17212b;
+  --odie-text-primary: #17212b;
+  --odie-text-secondary: #55616e;
+  --odie-text-tertiary: #66717d;
+  --odie-text-on-ink: #ffffff;
+  --odie-border-default: #e0e5e9;
+  --odie-border-strong: #c3ccd4;
+  --odie-border-pitch: #d5dce2;
+  --odie-verdict-value-text: #1b6b43;
+  --odie-verdict-value-bg: #e2f2e9;
+  --odie-verdict-trap-text: #a8322a;
+  --odie-verdict-trap-bg: #fbe8e6;
+  --odie-verdict-wait-text: #7d5200;
+  --odie-verdict-wait-bg: #faeecf;
+  --odie-verdict-none-text: #4f5b67;
+  --odie-chart-grid: #e7ebee;
+  --odie-chart-series-1: #257de0;
+  --odie-chart-series-2: #b8408f;
+  --odie-chart-series-3: #d0702a;
+}
+
+:root[data-mantine-color-scheme='dark'] {
+  --odie-bg-canvas: #11161b;
+  --odie-bg-surface: #1a2027;
+  --odie-bg-subtle: #212932;
+  --odie-bg-selected: #2b353f;
+  --odie-bg-ink: #e8ecef;
+  --odie-text-primary: #e8ecef;
+  --odie-text-secondary: #a7b2bd;
+  --odie-text-tertiary: #8a96a2;
+  --odie-text-on-ink: #17212b;
+  --odie-border-default: #2d3741;
+  --odie-border-strong: #46525e;
+  --odie-border-pitch: #35404b;
+  --odie-verdict-value-text: #74d3a0;
+  --odie-verdict-value-bg: #17342a;
+  --odie-verdict-trap-text: #f49b92;
+  --odie-verdict-trap-bg: #3f2220;
+  --odie-verdict-wait-text: #ecc060;
+  --odie-verdict-wait-bg: #3a2e13;
+  --odie-verdict-none-text: #b4bec8;
+  --odie-chart-grid: #2a333c;
+  --odie-chart-series-1: #338ced;
+  --odie-chart-series-2: #d0529f;
+  --odie-chart-series-3: #d28e05;
+}

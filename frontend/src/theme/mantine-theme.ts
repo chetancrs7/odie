@@ -1,102 +1,65 @@
-import { Badge, Button, Card, createTheme, type MantineColorsTuple } from '@mantine/core'
+import {
+  createTheme,
+  type CSSVariablesResolver,
+  type MantineColorsTuple,
+  SegmentedControl,
+  Select,
+  Tooltip,
+} from '@mantine/core'
 
-import { COLORS } from './colors'
+const fontFamily = '"Hanken Grotesk", system-ui, sans-serif'
 
-// Mantine's dark scheme reads fixed slots of this palette:
-// 0 = text, 2 = dimmed text, 4 = borders, 6 = elevated surfaces, 7 = page background.
-const dark: MantineColorsTuple = [
-  COLORS.text,
-  '#CBD5E1',
-  COLORS.textMuted,
-  '#64748B',
-  COLORS.border,
-  COLORS.surfaceAlt,
-  COLORS.surface,
-  COLORS.bg,
-  '#080D18',
-  '#050810',
+const same = (color: string): MantineColorsTuple => [
+  color,
+  color,
+  color,
+  color,
+  color,
+  color,
+  color,
+  color,
+  color,
+  color,
 ]
 
-// Primary accent: #2DD4BF at shade 4.
-const teal: MantineColorsTuple = [
-  '#F0FDFA',
-  '#CCFBF1',
-  '#99F6E4',
-  '#5EEAD4',
-  COLORS.teal,
-  COLORS.tealDim,
-  '#0D9488',
-  '#0F766E',
-  '#115E59',
-  '#134E4A',
-]
-
-// TRAP verdict: #F43F5E at shade 5.
-const rose: MantineColorsTuple = [
-  '#FFF1F2',
-  '#FFE4E6',
-  '#FECDD3',
-  '#FDA4AF',
-  '#FB7185',
-  COLORS.rose,
-  '#E11D48',
-  '#BE123C',
-  '#9F1239',
-  '#881337',
-]
-
-// VALUE BET verdict: #10B981 at shade 5.
-const emerald: MantineColorsTuple = [
-  '#ECFDF5',
-  '#D1FAE5',
-  '#A7F3D0',
-  '#6EE7B7',
-  '#34D399',
-  COLORS.emerald,
-  '#059669',
-  '#047857',
-  '#065F46',
-  '#064E3B',
-]
-
-// WAIT verdict: #F59E0B at shade 5.
-const amber: MantineColorsTuple = [
-  '#FFFBEB',
-  '#FEF3C7',
-  '#FDE68A',
-  '#FCD34D',
-  '#FBBF24',
-  COLORS.amber,
-  '#D97706',
-  '#B45309',
-  '#92400E',
-  '#78350F',
-]
-
-const fontFamily = 'Inter, system-ui, sans-serif'
-
+/** The colors themselves are in tokens.css. */
 export const theme = createTheme({
-  primaryColor: 'teal',
-  // One shade, because autoContrast always uses the one for the light scheme.
-  primaryShade: 4,
-  // Dark text on bright buttons. White on this teal would be hard to read.
-  autoContrast: true,
-  defaultRadius: 'md',
+  primaryColor: 'ink',
+  colors: { ink: same('var(--odie-bg-ink)') },
+  defaultRadius: 6,
   fontFamily,
-  fontFamilyMonospace: '"JetBrains Mono", ui-monospace, monospace',
-  headings: {
-    fontFamily,
-    fontWeight: '700',
-    sizes: {
-      h1: { fontSize: '2.5rem', lineHeight: '1.15' },
-      h2: { fontSize: '1.75rem', lineHeight: '1.25' },
-      h3: { fontSize: '1.25rem', lineHeight: '1.35' },
-    },
-  },
-  colors: { dark, teal, rose, emerald, amber },
+  fontSizes: { xs: '12px', sm: '13px', md: '14px', lg: '16px', xl: '18px' },
+  lineHeights: { xs: '16px', sm: '18px', md: '21px', lg: '26px', xl: '24px' },
+  headings: { fontFamily, fontWeight: '600' },
   components: {
-    Card: Card.extend({ defaultProps: { withBorder: true, radius: 'lg', padding: 'lg' } }),
-    Badge: Badge.extend({ defaultProps: { radius: 'sm' } }),
-    Button: Button.extend({ defaultProps: { radius: 'md' } }),
+    SegmentedControl: SegmentedControl.extend({ defaultProps: { withItemsBorders: false } }),
+    Select: Select.extend({ defaultProps: { allowDeselect: false } }),
+    Tooltip: Tooltip.extend({
+      defaultProps: {
+        multiline: true,
+        maw: 260,
+        events: { hover: true, focus: true, touch: true },
+      },
+    }),
   },
+})
+
+const variables = {
+  '--mantine-color-body': 'var(--odie-bg-surface)',
+  '--mantine-color-text': 'var(--odie-text-primary)',
+  '--mantine-color-dimmed': 'var(--odie-text-secondary)',
+  '--mantine-color-placeholder': 'var(--odie-text-tertiary)',
+  '--mantine-color-anchor': 'var(--odie-text-primary)',
+  '--mantine-color-error': 'var(--odie-verdict-trap-text)',
+  '--mantine-color-default': 'var(--odie-bg-surface)',
+  '--mantine-color-default-hover': 'var(--odie-bg-subtle)',
+  '--mantine-color-default-color': 'var(--odie-text-primary)',
+  '--mantine-color-default-border': 'var(--odie-border-default)',
+}
+
+/** Mantine sets these per color scheme, so they have to be replaced in both. */
+export const cssVariablesResolver: CSSVariablesResolver = () => ({
+  variables: {},
+  light: variables,
+  dark: variables,
 })
