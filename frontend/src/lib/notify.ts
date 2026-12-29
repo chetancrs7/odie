@@ -3,16 +3,32 @@ import { notifications } from '@mantine/notifications'
 import { ApiError } from '@/api/errors'
 import { logger } from '@/logger'
 
-/** Show a failed request to the user. */
-export function showError(error: unknown, title = 'Something went wrong'): void {
+/** Say what went wrong in words for the user. */
+export function errorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) {
     logger.error(error)
-    notifications.show({ color: 'red', title, message: 'Please try again.' })
-    return
+    return 'Please try again.'
   }
-  const message =
-    error.status === 429 && error.retryAfter !== null
-      ? `Rate limit — try again in ${error.retryAfter}s.`
-      : error.message
-  notifications.show({ color: 'red', title, message })
+  switch (error.code) {
+    case 'network_error':
+      return 'Cannot reach the API — it may be waking up.'
+    case 'rate_limited':
+      return error.retryAfter === null
+        ? error.message
+        : `Rate limit — try again in ${error.retryAfter}s.`
+    case 'guardrail_blocked': {
+      const { details } = error
+      const categories = details && !Array.isArray(details) ? details.categories : null
+      return Array.isArray(categories) && categories.length > 0
+        ? `${error.message} Reason: ${categories.join(', ')}.`
+        : error.message
+    }
+    default:
+      return error.message
+  }
+}
+
+/** Show a failed request to the user. */
+export function showError(error: unknown, title = 'Something went wrong'): void {
+  notifications.show({ color: 'red', title, message: errorMessage(error) })
 }
