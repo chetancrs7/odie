@@ -1,0 +1,27 @@
+.topics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.topics legend {
+  padding: 0 0 12px;
+}
+.send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.note {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+@media (max-width: 599px) {
+  .topics {
+    grid-template-columns: 1fr;
+  }
+}

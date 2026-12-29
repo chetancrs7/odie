@@ -1,0 +1,50 @@
+.verdict {
+  display: grid;
+  grid-template-columns: 100px minmax(60px, 1fr) 44px 80px;
+  gap: 12px;
+  align-items: center;
+  min-height: 48px;
+}
+.verdict > :last-child {
+  text-align: right;
+}
+.track {
+  position: relative;
+  height: 10px;
+  border-radius: 4px;
+  background: var(--odie-bg-selected);
+}
+.track > div {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--odie-text-secondary);
+}
+/* Half of the matches would be chance. */
+.track::after {
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 2px;
+  height: 16px;
+  background: var(--odie-text-primary);
+  content: '';
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 45px;
+}
+.row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.row > :last-child {
+  min-width: 100px;
+  text-align: right;
+}
+.list {
+  border-top: 1px solid var(--odie-border-default);
+  margin-top: 12px;
+}

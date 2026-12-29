@@ -1,0 +1,44 @@
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+}
+.tune {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 76px;
+  padding: 12px 0;
+}
+.slider {
+  display: grid;
+  grid-template-columns: 200px 60px;
+  gap: 16px;
+  align-items: center;
+  text-align: right;
+}
+.changes {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+}
+.changes :is(th, td) {
+  padding: 7px 0 8px;
+  text-align: right;
+}
+.changes :is(th, td):first-child {
+  text-align: left;
+}
+.changes tbody tr {
+  border-top: 1px solid var(--odie-border-default);
+}
+@media (max-width: 599px) {
+  .choices {
+    grid-template-columns: 1fr;
+  }
+}
