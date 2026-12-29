@@ -7,7 +7,7 @@ ODDS_API_KEY ?= PLACEHOLDER_SET_ME
 .PHONY: dev-up dev-down dev-logs \
 	backend-install backend-dev backend-test backend-lint \
 	db-migrate db-reset db-seed db-seed-fast db-seed-reset db-upgrade-rev db-bootstrap \
-	frontend-install frontend-dev frontend-lint frontend-build \
+	frontend-install frontend-dev frontend-lint frontend-test frontend-build \
 	tf-init tf-plan tf-apply tf-destroy tf-fmt tf-validate tf-verify \
 	lambda-invoke ingest-local sync-ticks ingest-all \
 	download-data train-quant upload-model eval-quant quant-bootstrap \
@@ -92,6 +92,9 @@ frontend-dev:
 
 frontend-lint:
 	cd frontend && npm run lint
+
+frontend-test:
+	cd frontend && npm test
 
 frontend-build:
 	cd frontend && npm run build
@@ -256,7 +259,7 @@ prod-board-refresh:
 	cd backend && uv run python -m scripts.refresh_board --wait-healthz 180 --max-matches 8 --json
 
 # --- Aggregates ---
-ci: backend-lint backend-test frontend-lint frontend-build
+ci: backend-lint backend-test frontend-lint frontend-test frontend-build
 
 # Deletes the local database volumes as well as tool caches.
 clean:
