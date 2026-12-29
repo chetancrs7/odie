@@ -1,36 +1,38 @@
-import { AppShell as MantineAppShell, Box } from '@mantine/core'
 import { Outlet, ScrollRestoration } from 'react-router'
 
+import { useAuth } from '@/auth/useAuth'
 import { useHealthCheck } from '@/hooks/useHealthCheck'
 
 import { ColdStartBanner } from './ColdStartBanner'
-import { DisclaimerFooter } from './DisclaimerFooter'
-import { HeaderNav } from './HeaderNav'
+import { DeepRunProvider } from './DeepRunProvider'
+import { Sidebar } from './Sidebar'
 
-const HEADER_HEIGHT = 60
-const BANNER_HEIGHT = 44
 // The router calls every page that was opened directly "default", and would scroll it to where
 // the last one was. With a key of its own it starts at the top.
 const FIRST_PAGE_KEY = `opened-${performance.timeOrigin}`
 
-export function AppShell() {
+/** Around every page: the banner while the API is starting, and the scroll position */
+export function AppFrame() {
   const { status, retry } = useHealthCheck()
-  const hasBanner = status === 'waking' || status === 'down'
-  const height = HEADER_HEIGHT + (hasBanner ? BANNER_HEIGHT : 0)
-
   return (
-    <MantineAppShell header={{ height }}>
-      <MantineAppShell.Header>
-        <ColdStartBanner status={status} height={BANNER_HEIGHT} onRetry={retry} />
-        <HeaderNav />
-      </MantineAppShell.Header>
-      <MantineAppShell.Main display="flex" style={{ flexDirection: 'column' }}>
-        <Box flex={1}>
-          <Outlet />
-        </Box>
-        <DisclaimerFooter />
-      </MantineAppShell.Main>
+    <>
+      <ColdStartBanner status={status} onRetry={retry} />
+      <Outlet />
       <ScrollRestoration getKey={({ key }) => (key === 'default' ? FIRST_PAGE_KEY : key)} />
-    </MantineAppShell>
+    </>
+  )
+}
+
+/** For the pages with the menu */
+export function AppShell() {
+  const { subject } = useAuth()
+  return (
+    // A new user must not see an analysis of the one before.
+    <DeepRunProvider key={subject}>
+      <div className="shell">
+        <Sidebar />
+        <Outlet />
+      </div>
+    </DeepRunProvider>
   )
 }

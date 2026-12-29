@@ -1,0 +1,47 @@
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.search {
+  width: 228px;
+}
+.divider {
+  width: 1px;
+  height: 24px;
+  background: var(--odie-border-default);
+}
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--odie-bg-ink);
+  color: var(--odie-text-on-ink);
+}
+@media (max-width: 767px) {
+  .tools {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+  .search {
+    flex: 1 1 100%;
+  }
+  .divider {
+    display: none;
+  }
+}

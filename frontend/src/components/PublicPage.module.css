@@ -1,0 +1,30 @@
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 76px;
+  padding: 8px 40px;
+  border-bottom: 1px solid var(--odie-border-default);
+  background: var(--odie-bg-surface);
+}
+.right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.page {
+  display: grid;
+  gap: 16px;
+  max-width: 812px;
+  margin: 0 auto;
+  padding: 24px 16px 40px;
+}
+@media (max-width: 599px) {
+  .header {
+    padding: 8px 16px;
+  }
+  .note {
+    display: none;
+  }
+}
