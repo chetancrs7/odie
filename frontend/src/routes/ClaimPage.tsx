@@ -1,11 +1,12 @@
 import { Button, Loader, Select, Textarea, TextInput } from '@mantine/core'
-import { IconCheck, IconHelp, IconMessageQuestion, type Icon, IconX } from '@tabler/icons-react'
+import { IconMessageQuestion } from '@tabler/icons-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import type { AnalysisOut, Selection } from '@/api/types'
 import { useAuth } from '@/auth/useAuth'
+import { ClaimDetails, FindingBadge } from '@/components/ClaimDetails'
 import { Glyph } from '@/components/icons'
 import { LimitReached } from '@/components/LimitReached'
 import { PageSkeleton } from '@/components/LoadingStates'
@@ -18,7 +19,7 @@ import { useAnalyzeStream } from '@/hooks/useAnalyzeStream'
 import { useUpcomingMatches } from '@/hooks/useMatchesList'
 import { reportQuery, useReport } from '@/hooks/useReport'
 import {
-  type Finding,
+  FINDING_TITLES,
   loadRecentClaims,
   readClaim,
   type RecentClaim,
@@ -33,60 +34,6 @@ import { findMatch, findSelection } from '@/utils/slip'
 import classes from './ClaimPage.module.css'
 
 const MAX_CLAIM = 500
-
-// The API does not judge whether a claim is true, only whether the price already reflects it.
-const FINDINGS: Record<
-  Finding,
-  { label: string; title: string; icon: Icon; look: 'ink' | 'outline' | 'subtle' }
-> = {
-  priced_in: {
-    label: 'Already in the price',
-    title: 'The bookmakers already know this',
-    icon: IconCheck,
-    look: 'ink',
-  },
-  partly: {
-    label: 'Partly in the price',
-    title: 'The price reflects a part of this',
-    icon: IconCheck,
-    look: 'outline',
-  },
-  not_priced_in: {
-    label: 'Not in the price',
-    title: 'The price has not moved on this',
-    icon: IconX,
-    look: 'outline',
-  },
-  unknown: {
-    label: 'Cannot tell',
-    title: 'We found nothing to check this against',
-    icon: IconHelp,
-    look: 'subtle',
-  },
-}
-
-const LOOKS = {
-  ink: { background: 'var(--odie-bg-ink)', color: 'var(--odie-text-on-ink)' },
-  outline: {
-    background: 'var(--odie-bg-surface)',
-    boxShadow: 'inset 0 0 0 1px var(--odie-text-primary)',
-  },
-  subtle: {
-    background: 'var(--odie-bg-subtle)',
-    boxShadow: 'inset 0 0 0 1px var(--odie-border-strong)',
-    color: 'var(--odie-text-secondary)',
-  },
-}
-
-function FindingBadge({ finding }: { finding: Finding }) {
-  const { label, icon, look } = FINDINGS[finding]
-  return (
-    <span className={`${ui.badge} t-caption-strong`} style={LOOKS[look]}>
-      <Glyph icon={icon} size={14} />
-      {label}
-    </span>
-  )
-}
 
 function rememberClaim(analysis: AnalysisOut, subject: string | null): RecentClaim[] {
   const result = readClaim(analysis.report)
@@ -296,12 +243,12 @@ function Result({ analysis }: { analysis: AnalysisOut }) {
       </Card>
     )
   }
-  const { claim, finding, reasoning, uncertainty, sources } = result
+  const { finding, uncertainty } = result
   return (
     <>
       <Card padding={23}>
         <div aria-live="polite">
-          <h2 className="t-page">{FINDINGS[finding].title}</h2>
+          <h2 className="t-page">{FINDING_TITLES[finding]}</h2>
           <p className="t-reading c-secondary" style={{ marginTop: 8 }}>
             {matchName(analysis.match_label)},{' '}
             {SELECTION_INFO[analysis.selection].label.toLowerCase()}. Checked{' '}
@@ -309,30 +256,7 @@ function Result({ analysis }: { analysis: AnalysisOut }) {
           </p>
         </div>
         <div className={classes.part}>
-          <div className={classes.partHead}>
-            <h3 className={`${classes.quote} t-strong`}>“{claim}”</h3>
-            <FindingBadge finding={finding} />
-          </div>
-          <p className="t-body">{reasoning}</p>
-          {sources.length === 0 && (
-            <p className="t-small c-secondary" style={{ marginTop: 8 }}>
-              No source found
-            </p>
-          )}
-          {sources.map(({ title, source, publishedAt, url }) => (
-            <p key={title} className="t-small c-secondary" style={{ marginTop: 8 }}>
-              Source:{' '}
-              {url ? (
-                <a href={url} target="_blank" rel="noreferrer">
-                  {title}
-                </a>
-              ) : (
-                title
-              )}
-              {source && `, ${source}`}
-              {publishedAt && `, ${lowerDay(formatDayTime(publishedAt))}`}
-            </p>
-          ))}
+          <ClaimDetails result={result} />
         </div>
         <Button component={Link} to={analysisPath(analysis)} variant="default" mt={16}>
           Read the whole analysis

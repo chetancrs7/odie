@@ -21,7 +21,9 @@ export function DeepRunProvider({ children }: { children: ReactNode }) {
   const onEnd = useEffectEvent((analysisId: string | null) => {
     if (analysisId) void queryClient.invalidateQueries({ queryKey: ['analyses'] })
     if (!running || !alertWhenReady || pathname === PATHS.deep) return
-    const { match_id, selection } = running.request
+    const { match_id, selection, bet_context } = running.request
+    // The bet slip page shows the result of its own bets.
+    if (bet_context && pathname === PATHS.slip) return
     const to = withMatch(PATHS.deep, match_id, { selection, analysis: analysisId })
     const id = notifications.show({
       color: analysisId ? 'ink' : 'red',

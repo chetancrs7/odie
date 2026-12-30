@@ -72,3 +72,8 @@
     grid-column: 2;
   }
 }
+.note {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--odie-bg-subtle);
+}

@@ -99,10 +99,14 @@ The design comes from the "Odie web app" file in Figma, in a light and a dark ve
 | Odds history, quick analysis, deep analysis | `/odds`, `/quick`, `/deep` | Guests and users |
 | History, shared reports | `/history`, `/shared` | Guests and users |
 | Bet slip check, claim check | `/bet-slip`, `/claim` | Guests and users |
-| Watchlist, feedback, risk profile, calibration | `/watchlist`, `/feedback`, `/risk-profile`, `/calibration` | Users |
+| Watchlist, alerts, feedback, risk profile, calibration | `/watchlist`, `/feedback`, `/risk-profile`, `/calibration` | Users |
 | Shared report, how it works, sign-in | `/report/:shareToken`, `/how-it-works`, `/login` | Everyone |
 
 A deep analysis keeps running while you move between pages, and stops when the tab is closed. Controls that the API does not support yet, such as email alerts or quiet hours, are shown but switched off.
+
+The bet slip check compares your own price with the best one and with Odie's estimate, and your stake with the bankroll in your risk profile. Selections of the same match can be checked for links. Odie only has its own estimate for the match result, so it gives no value or stake for the other markets.
+
+Guests can check bets and claims, but the watchlist, alerts and feedback need an account.
 
 The charts are plain SVG, and `react-markdown` shows the text of the reports.
 

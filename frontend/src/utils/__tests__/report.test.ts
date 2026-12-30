@@ -60,6 +60,10 @@ it('reads the answer to a claim, and drops unsafe links', () => {
     finding: 'priced_in',
     reasoning: '',
     uncertainty: '',
+    publishedAt: null,
+    movedAt: null,
+    gapMinutes: null,
+    movePercent: null,
     sources: [{ title: 'Keeper out', source: 'club', publishedAt: null, url: null }],
   })
   expect(readClaim({ meta: { claim_analysis: { status: 'new_status' } } })?.finding).toBe('unknown')

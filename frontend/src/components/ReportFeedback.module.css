@@ -1,0 +1,18 @@
+.question {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.question > :first-child {
+  min-width: 176px;
+}
+.send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.send > :last-child {
+  margin-left: auto;
+}

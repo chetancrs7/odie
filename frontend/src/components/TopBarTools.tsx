@@ -9,6 +9,7 @@ import { formatDayTime } from '@/utils/format'
 import { PATHS, withMatch } from '@/utils/links'
 
 import { Glyph } from './icons'
+import { NotificationBell } from './NotificationBell'
 import classes from './TopBarTools.module.css'
 
 const SCHEMES = [
@@ -22,6 +23,7 @@ export function TopBarTools() {
     <div className={classes.tools}>
       <MatchSearch />
       <span className={classes.divider} />
+      <NotificationBell />
       <Account />
     </div>
   )

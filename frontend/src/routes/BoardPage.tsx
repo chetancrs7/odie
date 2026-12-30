@@ -9,6 +9,7 @@ import { Glyph } from '@/components/icons'
 import { QueryError } from '@/components/QueryError'
 import { EmptyState, Page } from '@/components/ui'
 import { VerdictBadge } from '@/components/VerdictBadge'
+import { WatchStar } from '@/components/WatchStar'
 import { VERDICTS } from '@/utils/verdicts'
 import { useBoard } from '@/hooks/useBoard'
 import { useUpcomingMatches } from '@/hooks/useMatchesList'
@@ -208,38 +209,47 @@ function MatchRow({ row, isCurrent, isDelayed }: MatchRowProps) {
   const { match, latest_analysis: analysis } = item
   const summary = prices?.odds_summary[selection]
   return (
-    <Link
-      to={withMatch(PATHS.board, match.id)}
-      className={classes.row}
-      aria-current={isCurrent || undefined}
-      preventScrollReset
-    >
-      <div>
-        <p className="t-small-medium">{formatTime(match.kickoff_iso)}</p>
-        <p className="t-caption c-tertiary truncate">{match.league}</p>
+    <div className={classes.item}>
+      <Link
+        to={withMatch(PATHS.board, match.id)}
+        className={classes.row}
+        aria-current={isCurrent || undefined}
+        preventScrollReset
+      >
+        <div>
+          <p className="t-small-medium">{formatTime(match.kickoff_iso)}</p>
+          <p className="t-caption c-tertiary truncate">{match.league}</p>
+        </div>
+        <div>
+          <p className="t-strong truncate">{match.home_team}</p>
+          <p className="t-strong truncate">{match.away_team}</p>
+        </div>
+        <div className={classes.market}>
+          <p className="t-caption c-tertiary">{SELECTION_INFO[selection].short}</p>
+          <p className={`${classes.move} t-small`} title="Opening price and best price now">
+            <span className="c-secondary">{formatPrice(summary?.opening_price)}</span>
+            <Glyph icon={IconArrowRight} size={14} />
+            <span className="t-small-strong">{formatPrice(summary?.best_price)}</span>
+          </p>
+        </div>
+        <div>
+          {isDelayed ? (
+            <span className="t-caption-strong c-secondary">On hold</span>
+          ) : analysis ? (
+            <VerdictBadge verdict={analysis.verdict} />
+          ) : (
+            <span className="t-caption c-tertiary">Not checked yet</span>
+          )}
+        </div>
+      </Link>
+      <div className={classes.star}>
+        <WatchStar
+          matchId={match.id}
+          selection={selection}
+          name={`${match.home_team} v ${match.away_team}`}
+        />
       </div>
-      <div>
-        <p className="t-strong truncate">{match.home_team}</p>
-        <p className="t-strong truncate">{match.away_team}</p>
-      </div>
-      <div className={classes.market}>
-        <p className="t-caption c-tertiary">{SELECTION_INFO[selection].short}</p>
-        <p className={`${classes.move} t-small`} title="Opening price and best price now">
-          <span className="c-secondary">{formatPrice(summary?.opening_price)}</span>
-          <Glyph icon={IconArrowRight} size={14} />
-          <span className="t-small-strong">{formatPrice(summary?.best_price)}</span>
-        </p>
-      </div>
-      <div>
-        {isDelayed ? (
-          <span className="t-caption-strong c-secondary">On hold</span>
-        ) : analysis ? (
-          <VerdictBadge verdict={analysis.verdict} />
-        ) : (
-          <span className="t-caption c-tertiary">Not checked yet</span>
-        )}
-      </div>
-    </Link>
+    </div>
   )
 }
 

@@ -4,6 +4,9 @@ import {
   type MantineColorsTuple,
   SegmentedControl,
   Select,
+  Checkbox,
+  Menu,
+  Popover,
   Tooltip,
 } from '@mantine/core'
 
@@ -22,6 +25,11 @@ const same = (color: string): MantineColorsTuple => [
   color,
 ]
 
+const DROPDOWN = {
+  background: 'var(--odie-bg-surface)',
+  borderColor: 'var(--odie-border-strong)',
+}
+
 /** The colors themselves are in tokens.css. */
 export const theme = createTheme({
   primaryColor: 'ink',
@@ -34,6 +42,9 @@ export const theme = createTheme({
   components: {
     SegmentedControl: SegmentedControl.extend({ defaultProps: { withItemsBorders: false } }),
     Select: Select.extend({ defaultProps: { allowDeselect: false } }),
+    Checkbox: Checkbox.extend({ defaultProps: { iconColor: 'var(--odie-text-on-ink)' } }),
+    Menu: Menu.extend({ styles: { dropdown: DROPDOWN } }),
+    Popover: Popover.extend({ styles: { dropdown: DROPDOWN } }),
     Tooltip: Tooltip.extend({
       defaultProps: {
         multiline: true,

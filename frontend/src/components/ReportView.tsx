@@ -12,9 +12,13 @@ import {
   matchName,
 } from '@/utils/format'
 import { estimatedChance, headline, isWithoutText, type Source, toSources } from '@/utils/report'
+import { readBet } from '@/utils/bets'
+import { readClaim } from '@/utils/claims'
 import { SELECTION_INFO } from '@/utils/selection'
 
+import { BetFigures } from './BetFigures'
 import { ChanceChart } from './ChanceChart'
+import { ClaimDetails } from './ClaimDetails'
 import { Narrative } from './Narrative'
 import { PitchLines } from './Pitch'
 import classes from './ReportView.module.css'
@@ -30,16 +34,20 @@ type Props = {
   /** Empty while the prices are loading, or if there are none */
   series: PriceSeries[]
   action?: ReactNode
+  /** Only for the owner. Readers of a shared report do not see the stake. */
+  showStake?: boolean
 }
 
 /** A finished analysis, the same for its owner and for readers of a shared link */
-export function ReportView({ analysis, kickoff, series, action }: Props) {
+export function ReportView({ analysis, kickoff, series, action, showStake }: Props) {
   const { report, verdict, selection, match_label, league } = analysis
   const { title, text } = headline(report, verdict)
   const { label } = SELECTION_INFO[selection]
   const when = kickoff ? `, ${lowerDay(formatDayTime(kickoff))}` : ''
   const narrative = (!isWithoutText(report) && report.narrative?.trim()) || text
   const sources = toSources(report.citations)
+  const bet = readBet(report)
+  const claim = readClaim(report)
   const facts = [
     ...changesOfMind(analysis, kickoff, series),
     ...(report.risk_notes ?? []).map((note) => ({ name: 'Risk', text: note })),
@@ -69,6 +77,28 @@ export function ReportView({ analysis, kickoff, series, action }: Props) {
         )}
       </header>
       <div className={classes.body}>
+        {typeof report.quick_mode_note === 'string' && (
+          <p className={`${classes.note} t-small`}>
+            This is a quick analysis. A deep one adds the full reasoning and its sources.
+          </p>
+        )}
+        {bet && (
+          <section>
+            <h2 className="t-section">{showStake ? 'Your bet' : 'The bet that was checked'}</h2>
+            <BetFigures bet={bet} showStake={showStake} />
+          </section>
+        )}
+        {claim && (
+          <section>
+            <h2 className="t-section">The claim that was checked</h2>
+            <ClaimDetails result={claim} />
+            {claim.uncertainty && (
+              <p className="t-small c-secondary" style={{ marginTop: 8 }}>
+                Still uncertain: {claim.uncertainty}
+              </p>
+            )}
+          </section>
+        )}
         {narrative && (
           <section>
             <h2 className="t-section">Why the odds moved</h2>

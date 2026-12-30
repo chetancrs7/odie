@@ -1,0 +1,13 @@
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.quote {
+  overflow-wrap: anywhere;
+}
+.line {
+  margin-top: 8px;
+}

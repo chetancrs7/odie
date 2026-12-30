@@ -1,0 +1,35 @@
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+}
+.figures > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2px;
+}
+.figures dd {
+  margin: 0;
+}
+.figures [data-tone='good'] {
+  color: var(--odie-verdict-value-text);
+}
+.figures [data-tone='bad'] {
+  color: var(--odie-verdict-trap-text);
+}
+.warning {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--odie-verdict-trap-bg);
+  color: var(--odie-verdict-trap-text);
+}
+.links {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
