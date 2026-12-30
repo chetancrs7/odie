@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, aliased
 from app.agents.state import MARKET_GROUPS
 from app.core.config import get_settings
 from app.db.models import Analysis, BetContext, Match, OddsTick, UserClaim
+from app.services.share_view import public_report
 
 ALL_MARKETS = [market for markets in MARKET_GROUPS.values() for market in markets]
 
@@ -350,3 +351,9 @@ def describe_analysis(db: Session, analysis: Analysis) -> dict[str, Any]:
         "errors": analysis.report_json.get("meta", {}).get("errors", []),
         "is_placeholder": _is_placeholder(analysis),
     }
+
+
+def describe_shared_analysis(db: Session, analysis: Analysis) -> dict[str, Any]:
+    """Return an analysis for a reader with its share link, without stake or bankroll."""
+    described = describe_analysis(db, analysis)
+    return {**described, "report": public_report(described["report"])}

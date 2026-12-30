@@ -673,7 +673,7 @@ The board is visible to everyone, so it only shows analyses of `BOARD_REFRESH_DE
 
 `user_claims` holds the result of the claim check: `verdict_text` is the status, and `evidence` is the list of matched news and similar past movements. `priced_in` is true for `already_priced_in` and `partially_priced_in`, false for `not_priced_in`, and NULL otherwise. The whole analysis is in `meta.claim_analysis`.
 
-A share link shows all of `report_json`, including the claim, the estimate and the assessment of the bet.
+A share link shows `report_json` with the claim and the estimate, but without the owner's stake and bankroll. `share_view.py` keeps the prices and correlations of the bet's assessment, and removes sentences about the stake from the texts. The stored report and the owner's view stay complete.
 
 ## Watchlist & notifications
 
