@@ -108,7 +108,7 @@ tf-plan:
 
 # Applies the saved plan from tf-plan; without one, or if it is stale, plans and applies afresh.
 tf-apply:
-	@if ! curl -sf http://localhost:4566/_localstack/health > /dev/null; then echo "LocalStack is not running — run 'make dev-up' first"; exit 1; fi
+	@if ! curl -sf http://localhost:4566/_localstack/health > /dev/null; then echo "LocalStack is not running. Run 'make dev-up' first"; exit 1; fi
 	cd infra/terraform && (terraform apply -auto-approve tfplan 2>/dev/null || terraform apply -auto-approve -var="odds_api_key=$(ODDS_API_KEY)") && rm -f tfplan
 
 tf-destroy:

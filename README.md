@@ -1,10 +1,10 @@
 # Odie
 
-**Understand why the line moves — before you bet.**
+**Understand why the line moves before you bet.**
 
 ## What is Odie
 
-Odie is an AI-powered analyzer for football betting odds. Pick a match and a market (1X2, Over/Under 2.5 or BTTS) and Odie explains why the line moved, whether sharp money, public hype or news is behind it, and returns a verdict: **VALUE BET**, **TRAP — PASS**, **WAIT** or **NO SIGNAL**.
+Odie is an AI-powered analyzer for football betting odds. Pick a match and a market (1X2, Over/Under 2.5 or BTTS) and Odie explains why the line moved, whether sharp money, public hype or news is behind it, and returns a verdict: **VALUE BET**, **TRAP / PASS**, **WAIT** or **NO SIGNAL**.
 
 ## Project status
 
