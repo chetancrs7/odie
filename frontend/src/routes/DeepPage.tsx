@@ -13,6 +13,7 @@ import { MarketControl, MatchPicker, OutcomeControl } from '@/components/MatchCo
 import { Narrative } from '@/components/Narrative'
 import { AgentRail, Pipeline } from '@/components/Pipeline'
 import { QueryError } from '@/components/QueryError'
+import { ReportFeedback } from '@/components/ReportFeedback'
 import { ReportView } from '@/components/ReportView'
 import { Card, Column, Columns, EmptyState, Page, Rows } from '@/components/ui'
 import ui from '@/components/ui.module.css'
@@ -151,6 +152,21 @@ function StartAnalysis({ page, match }: StartProps) {
           </Card>
           <Column>
             <QuickVerdict matchId={match.id} selection={selection} />
+            <Card padding={19} gap={12}>
+              <h2 className="t-section">Already have a price?</h2>
+              <p className="t-body c-secondary">
+                Check it against the best one now, and see if your stake fits your risk profile.
+              </p>
+              <div>
+                <Button
+                  component={Link}
+                  to={`${PATHS.slip}?${new URLSearchParams({ match: match.id, selection })}`}
+                  variant="default"
+                >
+                  Check my odds
+                </Button>
+              </div>
+            </Card>
             {earlier && (
               <Card padding={19} gap={12}>
                 <h2 className="t-section">You have analyzed this before</h2>
@@ -410,27 +426,31 @@ function Report({ analysis, isOwn }: { analysis: AnalysisOut; isOwn: boolean }) 
       subtitle={`Finished ${lowerDay(formatDayTime(analysis.created_at_iso))}${took && `, took ${took}`}`}
     >
       <Columns side={360} gap={20}>
-        <ReportView
-          analysis={analysis}
-          kickoff={match?.kickoff_iso}
-          series={series}
-          action={
-            shareToken && (
-              <Button
-                component={Link}
-                to={
-                  isOwn
-                    ? `${PATHS.shared}?analysis=${analysis.id}`
-                    : `/report/${encodeURIComponent(shareToken)}`
-                }
-                variant="default"
-                leftSection={<Glyph icon={IconShare2} size={16} />}
-              >
-                Share report
-              </Button>
-            )
-          }
-        />
+        <Column>
+          <ReportView
+            analysis={analysis}
+            kickoff={match?.kickoff_iso}
+            series={series}
+            showStake={isOwn}
+            action={
+              shareToken && (
+                <Button
+                  component={Link}
+                  to={
+                    isOwn
+                      ? `${PATHS.shared}?analysis=${analysis.id}`
+                      : `/report/${encodeURIComponent(shareToken)}`
+                  }
+                  variant="default"
+                  leftSection={<Glyph icon={IconShare2} size={16} />}
+                >
+                  Share report
+                </Button>
+              )
+            }
+          />
+          {isOwn && <ReportFeedback key={analysis.id} analysisId={analysis.id} />}
+        </Column>
         <Column>
           <Card padding="19px 19px 11px">
             <h2 className="t-section" style={{ marginBottom: 8 }}>
@@ -454,13 +474,6 @@ function Report({ analysis, isOwn }: { analysis: AnalysisOut; isOwn: boolean }) 
                 variant="default"
               >
                 Analyze again
-              </Button>
-              <Button
-                component={Link}
-                to={`${PATHS.feedback}?analysis=${analysis.id}`}
-                variant="default"
-              >
-                Give feedback
               </Button>
             </Group>
           )}
