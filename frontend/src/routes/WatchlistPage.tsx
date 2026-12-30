@@ -4,7 +4,7 @@ import { IconArrowRight, IconBell, IconPlus, IconX } from '@tabler/icons-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 
-import type { NotificationOut, Selection, WatchlistItemOut } from '@/api/types'
+import type { Selection, WatchlistItemOut } from '@/api/types'
 import { useAuth } from '@/auth/useAuth'
 import { Glyph } from '@/components/icons'
 import { PageSkeleton } from '@/components/LoadingStates'
@@ -22,11 +22,12 @@ import {
 } from '@/components/ui'
 import ui from '@/components/ui.module.css'
 import { VerdictBadge } from '@/components/VerdictBadge'
-import { VERDICTS } from '@/utils/verdicts'
+import { WatchPopover } from '@/components/WatchPopover'
+import { alertPath, alertText } from '@/utils/alerts'
 import { useDeepRun } from '@/hooks/useDeepRun'
 import { useUpcomingMatches } from '@/hooks/useMatchesList'
 import { useChangeWatchlist, useNotifications, useWatchlist } from '@/hooks/useWatchlist'
-import { formatDayTime, formatPercent, formatPrice, matchName, plural } from '@/utils/format'
+import { formatDayTime, formatPrice, matchName, plural } from '@/utils/format'
 import { PATHS, withMatch } from '@/utils/links'
 import { SELECTION_INFO, SELECTIONS } from '@/utils/selection'
 
@@ -157,6 +158,24 @@ function WatchedMatches({ items }: { items: WatchlistItemOut[] }) {
                         })
                       }
                     />
+                    <WatchPopover
+                      key={item.threshold_pct}
+                      matchId={item.match_id}
+                      selection={item.market}
+                      item={item}
+                    >
+                      {(toggle) => (
+                        <Button
+                          variant="default"
+                          size="compact-sm"
+                          aria-label={`Change the alerts for ${name}`}
+                          title="The price moves by this much"
+                          onClick={toggle}
+                        >
+                          {Number((item.threshold_pct * 100).toFixed(1))}%
+                        </Button>
+                      )}
+                    </WatchPopover>
                     <ActionIcon
                       variant="subtle"
                       color="gray"
@@ -176,18 +195,6 @@ function WatchedMatches({ items }: { items: WatchlistItemOut[] }) {
       </table>
     </div>
   )
-}
-
-function alertText(alert: NotificationOut): string {
-  const label = SELECTION_INFO[alert.payload.market].label
-  if (alert.type === 'verdict_change') {
-    const { prev_verdict: before, new_verdict: after } = alert.payload
-    const from = before ? ` from ${VERDICTS[before].label}` : ''
-    return `${label}: the verdict changed${from} to ${VERDICTS[after].label}.`
-  }
-  const { opening_price: from, current_price: to, movement_pct: moved } = alert.payload
-  const verb = moved < 0 ? 'fell' : 'rose'
-  return `${label} ${verb} from ${formatPrice(from)} to ${formatPrice(to)}, ${formatPercent(Math.abs(moved))} in all.`
 }
 
 function RecentAlerts() {
@@ -223,9 +230,10 @@ function RecentAlerts() {
             <div>
               <h3 className="t-strong">
                 <Link
-                  to={withMatch(PATHS.board, alert.payload.match_id, {
-                    selection: alert.payload.market,
-                  })}
+                  to={alertPath(alert)}
+                  onClick={() => {
+                    if (!alert.read) change.mutate({ type: 'read', id: alert.id })
+                  }}
                   style={{ textDecoration: 'none' }}
                 >
                   {matchName(alert.payload.match_label)}
@@ -273,7 +281,9 @@ function AlertSettings({ items }: { items: WatchlistItemOut[] }) {
           <div className={ui.switchRow} style={{ flexWrap: 'wrap', gap: '8px 16px' }}>
             <div>
               <p className="t-strong">The price moves by this much</p>
-              <p className="t-small c-secondary">Measured from the opening price.</p>
+              <p className="t-small c-secondary">
+                From the opening price, for all matches. You can also set it for each one.
+              </p>
             </div>
             <SegmentedControl
               aria-label="The price moves by this much"
