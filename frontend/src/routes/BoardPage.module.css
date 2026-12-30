@@ -71,6 +71,9 @@
 .row[aria-current] {
   background: var(--odie-bg-selected);
 }
+.row[aria-current] .league {
+  color: var(--odie-text-secondary);
+}
 .row:focus-visible {
   outline-offset: -2px;
 }

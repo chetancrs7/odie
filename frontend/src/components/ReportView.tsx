@@ -36,10 +36,13 @@ type Props = {
   action?: ReactNode
   /** Only for the owner. Readers of a shared report do not see the stake. */
   showStake?: boolean
+  /** When there is no other heading on the page */
+  isPageTitle?: boolean
 }
 
 /** A finished analysis, the same for its owner and for readers of a shared link */
-export function ReportView({ analysis, kickoff, series, action, showStake }: Props) {
+export function ReportView({ analysis, kickoff, series, action, showStake, isPageTitle }: Props) {
+  const Heading = isPageTitle ? 'h1' : 'h2'
   const { report, verdict, selection, match_label, league } = analysis
   const { title, text } = headline(report, verdict)
   const { label } = SELECTION_INFO[selection]
@@ -65,7 +68,7 @@ export function ReportView({ analysis, kickoff, series, action, showStake }: Pro
           <VerdictBadge verdict={verdict} />
           {action}
         </div>
-        <h1 className={`${classes.title} t-report`}>{title}</h1>
+        <Heading className={`${classes.title} t-report`}>{title}</Heading>
         <p className="t-small c-secondary">
           {matchName(match_label)}, {league}
           {when}. Market: {label.toLowerCase()}.

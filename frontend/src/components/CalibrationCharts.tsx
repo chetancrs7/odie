@@ -11,6 +11,8 @@ const LEFT = 44
 const RIGHT = 8
 const TOP = 28
 const BLUE = 'var(--odie-chart-series-1)'
+// Below this, the label of the largest dot does not fit. The page's title says the same.
+const NARROW = 440
 const STEPS = [0, 20, 40, 60, 80, 100]
 
 const percent = (value: number) => Math.round(value * 100)
@@ -116,7 +118,7 @@ export function CalibrationChart({ buckets }: Props) {
             </title>
           </circle>
         ))}
-        {main && (
+        {main && width >= NARROW && (
           <g
             textAnchor={isRight ? 'end' : 'start'}
             transform={`translate(${x(main.said) + (isRight ? -14 : 14)} ${Math.min(y(main.happened) + 18, bottom - 24)})`}
@@ -135,6 +137,7 @@ export function CalibrationChart({ buckets }: Props) {
 export function BucketBars({ buckets }: Props) {
   const { ref, width: measured } = useElementSize()
   const width = measured || 592
+  const half = Math.min(12, (width - LEFT - RIGHT) / 20 - 2)
   const most = Math.max(...buckets.map(({ count }) => count), 1)
   return (
     <div ref={ref} className={classes.chart}>
@@ -158,7 +161,7 @@ export function BucketBars({ buckets }: Props) {
           return (
             <g key={bucket.bucket}>
               <path
-                d={`M${center - 12} 148v${-Math.max(height - 3, 0)}q0 -3 3 -3h18q3 0 3 3v${Math.max(height - 3, 0)}z`}
+                d={`M${center - half} 148v${-Math.max(height - 3, 0)}q0 -3 3 -3h${half * 2 - 6}q3 0 3 3v${Math.max(height - 3, 0)}z`}
                 fill={BLUE}
               />
               <text x={center} y={142 - height} textAnchor="middle" data-strong>

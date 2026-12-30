@@ -2,7 +2,7 @@ import { Button } from '@mantine/core'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 
-import { PATHS } from '@/utils/links'
+import { MAIN_ID, PATHS } from '@/utils/links'
 
 import { Logo } from './Logo'
 import classes from './PublicPage.module.css'
@@ -20,7 +20,9 @@ export function PublicPage({ note, children }: { note?: string; children: ReactN
           </Button>
         </div>
       </header>
-      <main className={classes.page}>{children}</main>
+      <main id={MAIN_ID} tabIndex={-1} className={classes.page}>
+        {children}
+      </main>
     </>
   )
 }

@@ -44,3 +44,6 @@ export function analysisPath({ id, match_id, selection, depth_mode }: SavedAnaly
 export function shareUrl(shareToken: string): string {
   return `${window.location.origin}/report/${encodeURIComponent(shareToken)}`
 }
+
+/** The main part of every page, for the link that skips the menu */
+export const MAIN_ID = 'main-content'

@@ -6,6 +6,15 @@
 
 Odie is an AI-powered analyzer for football betting odds. Pick a match and a market (1X2, Over/Under 2.5 or BTTS) and Odie explains why the line moved, whether sharp money, public hype or news is behind it, and returns a verdict: **VALUE BET**, **TRAP — PASS**, **WAIT** or **NO SIGNAL**.
 
+## Project status
+
+All planned parts are built:
+
+- **Backend:** FastAPI, a LangGraph pipeline, an MCP server, RAG with citations, a quant model, watchlist alerts, evals, tracing and security hardening
+- **Frontend:** all pages of the web app, with React 19 and Mantine 7
+- **Guides:** [deploying the API](docs/deploy.md), [deploying the frontend](docs/deploy-frontend.md) and [the runbook](docs/runbook.md)
+- **CI:** five jobs for the backend, the frontend, Terraform, the evals and security
+
 ## Local development
 
 You need Docker with Compose v2, [uv](https://docs.astral.sh/uv/), Node 20.19+ (or 22.12+), GNU Make and Bash. uv downloads a suitable Python (3.11–3.13) if you don't have one.
@@ -107,6 +116,10 @@ A deep analysis keeps running while you move between pages, and stops when the t
 The bet slip check compares your own price with the best one and with Odie's estimate, and your stake with the bankroll in your risk profile. Selections of the same match can be checked for links. Odie only has its own estimate for the match result, so it gives no value or stake for the other markets.
 
 Guests can check bets and claims, but the watchlist, alerts and feedback need an account.
+
+With a deep analysis, you can record how likely you think the outcome is. Once the match is settled, the calibration page shows how close your estimates were, and how often you called Odie's verdicts right. The risk profile holds your bankroll, largest stake, bookmakers and leagues.
+
+The pages work from 375 px up, with the keyboard, and with reduced motion.
 
 The charts are plain SVG, and `react-markdown` shows the text of the reports.
 

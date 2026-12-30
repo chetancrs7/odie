@@ -49,10 +49,10 @@ For a domain of your own, add it in Vercel under **Settings > Domains** and use 
 
 ## 4. Verify
 
-1. `https://<your-domain>` shows the landing page.
-2. **Try Demo** leads to `/dashboard`. In the browser's network tab, `POST /api/v1/guest-token` succeeds.
-3. **How it works** opens the explanation, and reloading that page works.
-4. **Sign in with account** goes to the provider and comes back to `/dashboard`.
+1. `https://<your-domain>` shows the sign-in page.
+2. **Continue as guest** leads to `/dashboard`. In the browser's network tab, `POST /api/v1/guest-token` succeeds.
+3. **How Odie works** opens the explanation, and reloading that page works.
+4. **Continue with email** goes to the provider and comes back to `/dashboard`.
 5. If the API was asleep, a yellow bar says that it is waking up, and disappears once the API answers.
 6. The security headers are there:
 
@@ -94,3 +94,26 @@ Every pull request gets its own address, such as `https://odie-git-<branch>-<acc
 ## 8. Free-tier limits
 
 [Vercel's Hobby plan](https://vercel.com/docs/plans/hobby) includes 100 GB of data transfer per month, HTTPS and preview deployments, which is plenty for a demo. Beyond a limit, Vercel can pause the project instead of charging for it. Check [its terms](https://vercel.com/docs/limits/fair-use-guidelines) before using it for a business.
+
+## 9. Link previews
+
+Each page sets its own title and description with `useDocumentMeta`. A shared report has the match and the verdict in its title. This works for browser tabs, bookmarks and Google, which runs JavaScript.
+
+Most apps that show link previews, such as X, Facebook, WhatsApp and Slack, do not run JavaScript. They only read `index.html`, so every link gets the same general preview, also for shared reports.
+
+To change that later, a Vercel Edge Function could answer `/report/:shareToken`: fetch the report from the API, put its title and description into the HTML, and return that. It needs a rewrite in `vercel.json` before the one for all other paths. Preview images would be made in the same place.
+
+## 10. Phones and accessibility
+
+- **Phones:** below 768 px, the menu opens from a bar at the top. Wide tables scroll sideways inside their card.
+- **Keyboard:** the first Tab reaches a link that skips the menu. The focus is always outlined.
+- **Screen readers:** charts have a text version, buttons with only an icon have a name, and running analyses announce their progress.
+- **Motion:** animations are off if the device asks for reduced motion.
+
+Not tested yet: a real screen reader such as NVDA or VoiceOver.
+
+## 11. Lighthouse
+
+After a deployment, open Chrome's developer tools, choose **Lighthouse > Analyze page load**, and run it for `/login` and for a shared report. Good targets are 85 for performance and 90 for accessibility, best practices and SEO.
+
+If performance is too low, look at the JavaScript first. All pages are in one file, and the build warns that it is larger than 500 kB. Loading the pages separately with `lazy` in `src/routes/index.tsx` would shrink it.

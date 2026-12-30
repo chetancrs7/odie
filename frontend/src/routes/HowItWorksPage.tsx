@@ -5,6 +5,8 @@ import { PublicPage } from '@/components/PublicPage'
 import { Card, Rows } from '@/components/ui'
 import { VerdictBadge } from '@/components/VerdictBadge'
 
+import { useDocumentMeta } from '@/hooks/useDocumentMeta'
+
 import classes from './HowItWorksPage.module.css'
 
 const AGENTS = [
@@ -46,6 +48,10 @@ const VERDICTS: [Verdict, string][] = [
 ]
 
 export default function HowItWorksPage() {
+  useDocumentMeta({
+    title: 'How Odie works',
+    description: 'What Odie is, what its agents do, and what each verdict means, in plain English.',
+  })
   return (
     <PublicPage>
       <h1 className="t-report">How Odie works</h1>

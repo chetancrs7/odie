@@ -8,8 +8,9 @@ import { useAuth } from '@/auth/useAuth'
 import { Glyph } from '@/components/icons'
 import { Logo } from '@/components/Logo'
 import { Unavailable } from '@/components/ui'
+import { useDocumentMeta } from '@/hooks/useDocumentMeta'
 import { showError } from '@/lib/notify'
-import { PATHS } from '@/utils/links'
+import { MAIN_ID, PATHS } from '@/utils/links'
 
 import classes from './LoginPage.module.css'
 
@@ -31,6 +32,7 @@ export default function LoginPage() {
   const [isStarting, setIsStarting] = useState(false)
   const [email, setEmail] = useState('')
   const next = safeNextPath(params.get('next'))
+  useDocumentMeta({ title: 'Sign in · Odie' })
 
   // Guests stay, because this is where they can sign in with an account.
   if (isOidcUser) return <Navigate to={next} replace />
@@ -52,7 +54,7 @@ export default function LoginPage() {
   }
 
   return (
-    <main className={classes.page}>
+    <main id={MAIN_ID} tabIndex={-1} className={classes.page}>
       <div className={classes.form}>
         <Logo height={40} />
         <div className={classes.fields}>

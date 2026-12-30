@@ -40,6 +40,9 @@
   flex: 1;
   min-width: 0;
 }
+.row > .accuracy {
+  min-width: 44px;
+}
 .row > :last-child {
   min-width: 100px;
   text-align: right;
@@ -47,4 +50,10 @@
 .list {
   border-top: 1px solid var(--odie-border-default);
   margin-top: 12px;
+}
+@media (max-width: 599px) {
+  .verdict {
+    grid-template-columns: 94px minmax(40px, 1fr) 40px 64px;
+    gap: 8px;
+  }
 }

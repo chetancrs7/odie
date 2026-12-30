@@ -218,7 +218,7 @@ function MatchRow({ row, isCurrent, isDelayed }: MatchRowProps) {
       >
         <div>
           <p className="t-small-medium">{formatTime(match.kickoff_iso)}</p>
-          <p className="t-caption c-tertiary truncate">{match.league}</p>
+          <p className={`${classes.league} t-caption c-tertiary truncate`}>{match.league}</p>
         </div>
         <div>
           <p className="t-strong truncate">{match.home_team}</p>
