@@ -17,7 +17,9 @@ from app.core.config import get_settings
 from app.db.models import Analysis, BetContext, UserClaim
 from app.db.session import SessionLocal
 from app.services.analysis_runner import AnalysisRunError
+from app.services.bet_slip import assess_portfolio
 from tests.api.conftest import (
+    REPORT,
     FakeRunner,
     insert_analysis,
     new_guest,
@@ -476,6 +478,50 @@ async def test_analyses_owner_access_and_share(
     # Guests own analyses but cannot change them.
     assert (await client.delete(url, headers=owner)).status_code == 403
     assert (await client.post(f"{url}/share", headers=owner)).status_code == 403
+
+
+async def test_shared_analysis_hides_stake_and_bankroll(
+    client: httpx.AsyncClient, seeded_match: SeededMatch
+) -> None:
+    owner, subject = await new_guest(client)
+    other, _ = await new_guest(client)
+    assessment = assess_portfolio(
+        selection="1x2_home",
+        user_odds=2.1,
+        best_odds=2.2,
+        prob=0.55,
+        stake=100,
+        bet_type="single",
+        legs=[],
+        appetite="balanced",
+        bankroll_band="medium",
+        max_exposure_pct=0.02,
+    )
+    report = {
+        **REPORT,
+        "narrative": "The odds fell. A stake of 2% of your bankroll fits.",
+        "meta": {"errors": [], "portfolio_assessment": assessment},
+    }
+    analysis_id = insert_analysis(seeded_match["match_id"], subject, report_json=report)
+    url = f"/api/v1/analyses/{analysis_id}"
+
+    own = (await client.get(url, headers=owner)).json()
+    assert own["report"] == report
+    params = {"share_token": own["share_token"]}
+    # The owner sees everything, even through the link.
+    assert (await client.get(url, params=params, headers=owner)).json() == own
+
+    public = await client.get(f"/api/v1/analyses/share/{own['share_token']}")
+    assert public.status_code == 200
+    for word in ("stake", "bankroll", "kelly", "exposure"):
+        assert word not in public.text.lower()
+    shared = public.json()["report"]
+    assert shared["narrative"] == "The odds fell."
+    assert shared["meta"]["portfolio_assessment"]["user_odds"] == 2.1
+    assert (await client.get(url, params=params, headers=other)).json() == public.json()
+
+    with SessionLocal() as session:
+        assert session.get_one(Analysis, UUID(analysis_id)).report_json == report
 
 
 async def test_user_can_rotate_the_share_token_and_delete(

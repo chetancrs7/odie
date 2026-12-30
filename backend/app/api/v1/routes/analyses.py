@@ -58,7 +58,7 @@ def get_shared_analysis(share_token: str, db: Db) -> dict[str, Any]:
     analysis = db.scalar(select(Analysis).where(Analysis.share_token == share_token))
     if analysis is None:
         raise not_found("Analysis not found")
-    return catalog.describe_analysis(db, analysis)
+    return catalog.describe_shared_analysis(db, analysis)
 
 
 @router.get("/{analysis_id}", response_model=AnalysisOut)
@@ -67,9 +67,11 @@ def get_analysis(
 ) -> dict[str, Any]:
     """Return an analysis to its owner, or to anyone with its share token."""
     analysis = _get_analysis(db, analysis_id)
-    if analysis.user_id != principal.subject and not _is_shared_with(analysis, share_token):
+    if analysis.user_id == principal.subject:
+        return catalog.describe_analysis(db, analysis)
+    if not _is_shared_with(analysis, share_token):
         raise forbidden()
-    return catalog.describe_analysis(db, analysis)
+    return catalog.describe_shared_analysis(db, analysis)
 
 
 @router.post("/{analysis_id}/share")
