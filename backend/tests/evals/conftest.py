@@ -13,7 +13,7 @@ def load_committed() -> list[EvalScenario]:
     """Load the committed dataset. Also used where fixtures are not available."""
     if not DATASET_PATH.exists():
         pytest.fail(
-            "evals/full_eval_dataset.json missing from repo — regenerate with "
+            "evals/full_eval_dataset.json missing from repo, regenerate with "
             "make build-eval-dataset",
             pytrace=False,
         )

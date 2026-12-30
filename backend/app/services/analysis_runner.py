@@ -49,7 +49,7 @@ NODE_LABELS: dict[str, str] = {
     "portfolio_risk": "Assessing your bet",
     "risk_manager": "Stress-testing decision",
     "synthesizer": "Writing report",
-    "no_signal": "No signal — short-circuiting",
+    "no_signal": "No signal, short-circuiting",
     "quick_verdict": "Quick verdict",
 }
 

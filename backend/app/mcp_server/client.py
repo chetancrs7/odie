@@ -83,7 +83,7 @@ class OdyxMCPClient:
     def _entered_session(self) -> Any:
         if self._session is None:
             raise RuntimeError(
-                "MCP client is not entered — use 'async with OdyxMCPClient() as client'"
+                "MCP client is not entered, use 'async with OdyxMCPClient() as client'"
             )
         return self._session
 

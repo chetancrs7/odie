@@ -161,7 +161,7 @@ def classify_claim(
         return _result(
             "partially_priced_in",
             0.55,
-            f"The line moved {max_move_pct:+.1f}% — the market may be reacting, but not with "
+            f"The line moved {max_move_pct:+.1f}%, so the market may be reacting, but not with "
             "full conviction.",
         )
 

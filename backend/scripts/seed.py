@@ -320,7 +320,7 @@ def build_analyses(rng: random.Random, now: datetime, matches: list[Match]) -> l
                     "confidence": confidence,
                     "ev_pct": ev_pct,
                     "summary": (
-                        "Placeholder analysis — will be replaced by the daily refresh job "
+                        "Placeholder analysis, will be replaced by the daily refresh job "
                         "in Phase 7."
                     ),
                     "bull_case": ["..."],

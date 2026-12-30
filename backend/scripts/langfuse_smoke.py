@@ -31,7 +31,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if not is_enabled():
         print(
-            "Langfuse disabled — set LANGFUSE_PUBLIC_KEY/SECRET_KEY/HOST and LANGFUSE_ENABLED=true",
+            "Langfuse disabled, set LANGFUSE_PUBLIC_KEY/SECRET_KEY/HOST and LANGFUSE_ENABLED=true",
             file=sys.stderr,
         )
         return 1

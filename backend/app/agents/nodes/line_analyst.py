@@ -48,7 +48,7 @@ def _market_summary(state: OdyxState) -> str:
 
 def _news_list(kind: str, items: list[NewsItemRef]) -> str:
     lines = [
-        f"{kind}:{index} — {item['source']} | {item['title']} | {item['published_at_iso']} | "
+        f"{kind}:{index} | {item['source']} | {item['title']} | {item['published_at_iso']} | "
         f"{' '.join(item['body'].split())[:NEWS_BODY_CHARS]}"
         for index, item in enumerate(items)
     ]
@@ -57,7 +57,7 @@ def _news_list(kind: str, items: list[NewsItemRef]) -> str:
 
 def _precedent_list(precedents: list[dict[str, Any]]) -> str:
     lines = [
-        f"precedent:{index} — {item['summary']} | type={item['movement_type']} | "
+        f"precedent:{index} | {item['summary']} | type={item['movement_type']} | "
         f"league={item['league']} | similarity={item['similarity']:.2f}"
         for index, item in enumerate(precedents)
     ]

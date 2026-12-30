@@ -17,7 +17,7 @@ BASELINE_PATH = Path(__file__).resolve().parents[2] / "evals" / "baseline_scores
 @pytest.fixture
 def baseline() -> dict[str, Any]:
     if not BASELINE_PATH.exists():
-        pytest.skip("baseline_scores.json missing — run make evals-write-baseline and commit")
+        pytest.skip("baseline_scores.json missing, run make evals-write-baseline and commit")
     return load_baseline(BASELINE_PATH)
 
 

@@ -73,9 +73,9 @@ async def test_line_analyst_prompt_includes_all_three_sections(
     mcp_client.related_news = [make_related_news(50)]
     await line_analyst.run(state)
     (prompt,) = fake_llm.prompts
-    assert "## Match News (cite as news:N)\nnews:0 — BBC Sport | Chelsea striker" in prompt
-    assert "## Related News (cite as related_news:N)\nrelated_news:0 — ESPN | " in prompt
-    assert "## Precedents (cite as precedent:N)\nprecedent:0 — Sharp move" in prompt
+    assert "## Match News (cite as news:N)\nnews:0 | BBC Sport | Chelsea striker" in prompt
+    assert "## Related News (cite as related_news:N)\nrelated_news:0 | ESPN | " in prompt
+    assert "## Precedents (cite as precedent:N)\nprecedent:0 | Sharp move" in prompt
 
 
 async def test_line_analyst_no_precedents_still_runs(
