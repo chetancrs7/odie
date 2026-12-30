@@ -25,7 +25,10 @@ export function ChanceChart({ outcome, opened, now, estimate }: Props) {
   // Room for the labels next to the dots
   const ticks = niceTicks(Math.min(...all) - 1.5, Math.max(...all) + 1.5, 5)
   const [low = 0, high = 100] = [ticks[0], ticks.at(-1)]
-  const left = width < 480 ? 96 : LEFT
+  const isNarrow = width < 480
+  const left = isNarrow ? 96 : LEFT
+  // On phones, the names of the rows are above the dots, because the labels need the space.
+  const nameY = isNarrow ? -22 : 4
   const x = (percent: number) => left + ((percent - low) / (high - low)) * (width - left - RIGHT)
   const [openX, nowX] = [x(opened * 100), x(now * 100)]
   const isLower = nowX <= openX
@@ -48,7 +51,7 @@ export function ChanceChart({ outcome, opened, now, estimate }: Props) {
               </text>
             </g>
           ))}
-          <text x={0} y={40} data-strong>
+          <text x={0} y={36 + nameY} data-strong>
             In the price
           </text>
           <line
@@ -83,7 +86,7 @@ export function ChanceChart({ outcome, opened, now, estimate }: Props) {
           >
             Now {formatChance(now)}
           </text>
-          <text x={0} y={92} data-strong>
+          <text x={0} y={88 + nameY} data-strong>
             Odie’s estimate
           </text>
           {estimate === null ? (
