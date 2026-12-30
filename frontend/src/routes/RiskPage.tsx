@@ -1,7 +1,7 @@
-import { Button, Group, NumberInput, SegmentedControl, Slider } from '@mantine/core'
+import { Button, Group, NumberInput, SegmentedControl, Slider, TagsInput } from '@mantine/core'
 import { useState } from 'react'
 
-import type { BankrollBand, RiskAppetite, UserProfileIn, Verdict } from '@/api/types'
+import type { BankrollBand, DepthMode, RiskAppetite, UserProfileIn, Verdict } from '@/api/types'
 import { PageSkeleton } from '@/components/LoadingStates'
 import { QueryError } from '@/components/QueryError'
 import {
@@ -17,7 +17,7 @@ import {
 import { VerdictBadge } from '@/components/VerdictBadge'
 import { VERDICTS } from '@/utils/verdicts'
 import { useBoard } from '@/hooks/useBoard'
-import { useProfile, useSaveProfile } from '@/hooks/useProfile'
+import { useProfile, useResetProfile, useSaveProfile } from '@/hooks/useProfile'
 import { confidenceWord, plural } from '@/utils/format'
 import { RISK_LEVELS, verdictFor } from '@/utils/risk'
 
@@ -29,11 +29,17 @@ const BANKROLLS: Record<BankrollBand, { label: string; amount: string }> = {
   medium: { label: 'Medium', amount: '1,000' },
   large: { label: 'Large', amount: '5,000' },
 }
+const LEAGUES = ['EPL', 'La Liga', 'Serie A', 'Bundesliga', 'Ligue 1']
+// The API accepts at most 10 names of 64 characters.
+const MAX_NAMES = 10
+const MAX_LENGTH = 64
+const validNames = (names: string[]) => names.filter((name) => name.length <= MAX_LENGTH)
 const LEVELS = Object.keys(RISK_LEVELS) as RiskAppetite[]
 
 export default function RiskPage() {
   const { data, error, isFetching, refetch } = useProfile()
   const save = useSaveProfile()
+  const reset = useResetProfile()
   const [changes, setChanges] = useState<UserProfileIn>({})
   const current = { ...data, ...changes }
   const saved = data?.risk_appetite ?? 'balanced'
@@ -42,7 +48,9 @@ export default function RiskPage() {
   const largest = current.max_exposure_pct
   const hasChanged =
     data !== undefined &&
-    (Object.keys(changes) as (keyof UserProfileIn)[]).some((key) => current[key] !== data[key])
+    (Object.keys(changes) as (keyof UserProfileIn)[]).some(
+      (key) => String(current[key]) !== String(data[key]),
+    )
   const change = (values: UserProfileIn) => setChanges((all) => ({ ...all, ...values }))
   const { minEv, minConfidence } = RISK_LEVELS[risk]
 
@@ -198,6 +206,43 @@ export default function RiskPage() {
                 <SwitchRow label="Both teams to score" hint="Yes and no." checked />
               </Rows>
             </Card>
+            <Card padding={23} gap={16}>
+              <div>
+                <h2 className="t-section">What you usually use</h2>
+                <p className="t-small c-secondary">
+                  Saved with your profile. It does not change an analysis yet.
+                </p>
+              </div>
+              <TagsInput
+                label="Bookmakers"
+                description="Press Enter after each name. Up to 10."
+                placeholder={current.books?.length ? undefined : 'For example Pinnacle'}
+                maxTags={MAX_NAMES}
+                value={current.books ?? []}
+                onChange={(names) => change({ books: validNames(names) })}
+              />
+              <TagsInput
+                label="Leagues"
+                description="Choose from the list or add your own. Up to 10."
+                placeholder={current.leagues?.length ? undefined : 'For example EPL'}
+                data={LEAGUES}
+                maxTags={MAX_NAMES}
+                value={current.leagues ?? []}
+                onChange={(names) => change({ leagues: validNames(names) })}
+              />
+              <div className={classes.tune} style={{ minHeight: 0, padding: 0 }}>
+                <p className="t-strong">Kind of analysis</p>
+                <SegmentedControl
+                  aria-label="Kind of analysis"
+                  value={current.depth_default ?? 'deep'}
+                  onChange={(value) => change({ depth_default: value as DepthMode })}
+                  data={[
+                    { value: 'quick', label: 'Quick' },
+                    { value: 'deep', label: 'Deep' },
+                  ]}
+                />
+              </div>
+            </Card>
             <Group gap={8}>
               <Button
                 disabled={!hasChanged}
@@ -211,8 +256,27 @@ export default function RiskPage() {
               <Button variant="default" disabled={!hasChanged} onClick={() => setChanges({})}>
                 Discard
               </Button>
+              {data.created_at_iso && (
+                <Button
+                  variant="default"
+                  loading={reset.isPending}
+                  onClick={() =>
+                    reset.mutate(undefined, {
+                      onSuccess: () => {
+                        setChanges({})
+                        save.reset()
+                      },
+                    })
+                  }
+                >
+                  Reset to defaults
+                </Button>
+              )}
               <p role="status" className="t-small c-secondary">
-                {save.isSuccess && !hasChanged && 'Saved. It applies to your next deep analysis.'}
+                {!hasChanged &&
+                  (save.isSuccess
+                    ? 'Saved. It applies to your next deep analysis.'
+                    : reset.isSuccess && 'The defaults apply again.')}
               </p>
             </Group>
           </Column>

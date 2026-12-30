@@ -20,6 +20,11 @@ export function useSendFeedback(onSent: () => void) {
     onSuccess: onSent,
     onError: (error) => showError(error, 'Your feedback was not sent'),
     onSettled: (_data, _error, { analysisId }) =>
-      queryClient.invalidateQueries({ queryKey: ['feedback', analysisId] }),
+      Promise.all(
+        // The last two count the answers.
+        [['feedback', analysisId], ['calibration'], ['reliability']].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      ),
   })
 }

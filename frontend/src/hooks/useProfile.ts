@@ -33,6 +33,17 @@ export function useSaveProfile() {
   })
 }
 
+/** Forget the saved profile. The defaults apply again. */
+export function useResetProfile() {
+  const { subject } = useAuth()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => profile.delete(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['profile', subject] }),
+    onError: (error) => showError(error, 'Your risk profile was not reset'),
+  })
+}
+
 export function useCalibration() {
   const { subject } = useAuth()
   return useQuery({
@@ -41,10 +52,11 @@ export function useCalibration() {
   })
 }
 
-export function useMarketReliability() {
+/** How often the user called verdicts right, by league or by market */
+export function useReliability(groupBy: 'league' | 'market') {
   const { subject } = useAuth()
   return useQuery({
-    queryKey: ['reliability', subject],
-    queryFn: ({ signal }) => reliability.get('market', signal),
+    queryKey: ['reliability', subject, groupBy],
+    queryFn: ({ signal }) => reliability.get(groupBy, signal),
   })
 }
