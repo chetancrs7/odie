@@ -9,6 +9,7 @@ import {
 } from '@mantine/core'
 import { IconPlus, IconReceipt, IconX } from '@tabler/icons-react'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 
 import type { MatchListItem, Selection } from '@/api/types'
 import { Glyph } from '@/components/icons'
@@ -20,7 +21,7 @@ import { useUpcomingMatches } from '@/hooks/useMatchesList'
 import { type CheckedLeg, useSlipCheck } from '@/hooks/useSlipCheck'
 import { formatChance, formatPrice, plural } from '@/utils/format'
 import { chanceInPrice } from '@/utils/prices'
-import { SELECTION_INFO, SELECTIONS } from '@/utils/selection'
+import { isSelection, SELECTION_INFO, SELECTIONS } from '@/utils/selection'
 import {
   combinedChance,
   emptyLeg,
@@ -30,6 +31,7 @@ import {
   type SlipLeg,
 } from '@/utils/slip'
 
+import { SlipBets } from './SlipBets'
 import classes from './SlipPage.module.css'
 
 type Mode = 'text' | 'photo' | 'hand'
@@ -38,13 +40,22 @@ const EXAMPLE = 'Home team v Away team\nOver 2.5 goals @ 2.10'
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
 const word = (count: number) => WORDS[count] ?? String(count)
 
+/** Other pages link here with a match, so that only the price is missing. */
+function legsFrom(params: URLSearchParams): SlipLeg[] {
+  const [matchId, selection] = [params.get('match'), params.get('selection')]
+  return matchId
+    ? [{ ...emptyLeg(), matchId, selection: isSelection(selection) ? selection : null }]
+    : []
+}
+
 export default function SlipPage() {
+  const [params] = useSearchParams()
   const { data } = useUpcomingMatches()
   const matches = data?.items ?? []
   const { rows, check, isChecking } = useSlipCheck()
-  const [mode, setMode] = useState<Mode>('text')
+  const [mode, setMode] = useState<Mode>(() => (params.has('match') ? 'hand' : 'text'))
   const [text, setText] = useState('')
-  const [legs, setLegs] = useState<SlipLeg[]>([])
+  const [legs, setLegs] = useState<SlipLeg[]>(() => legsFrom(params))
   const [hasRead, setHasRead] = useState(false)
 
   const unread = legs.filter((leg) => !isComplete(leg)).length
@@ -93,8 +104,8 @@ export default function SlipPage() {
                 <LegEditor legs={legs} matches={matches} onChange={setLegs} />
               )}
               <p className="t-small c-secondary">
-                We read matches, markets and prices only. Any amount on the slip is ignored and not
-                saved. Reading photos is not available yet.
+                We read matches, markets and prices only. Any amount in the text is ignored. Reading
+                photos is not available yet.
               </p>
               <Button
                 leftSection={<Glyph icon={IconReceipt} size={16} />}
@@ -303,6 +314,15 @@ function Result({ rows, matches }: ResultProps) {
         </div>
       </Card>
       {rows.length > 1 && <Together rows={rows} />}
+      {rows.every((row) => !row.isChecking) && (
+        <SlipBets
+          legs={rows.map(({ leg }) => leg)}
+          nameOf={(id) => {
+            const match = matches.find((one) => one.id === id)
+            return match ? `${match.home_team} v ${match.away_team}` : 'Match'
+          }}
+        />
+      )}
       <Card padding="19px 23px">
         <SectionTitle>Why each price got its verdict</SectionTitle>
         <Rows>
