@@ -8,7 +8,7 @@ export type DocumentMeta = {
 }
 
 // The same as in index.html
-export const DEFAULT_TITLE = 'Odie — Understand why the line moves'
+export const DEFAULT_TITLE = 'Odie: Understand why the line moves'
 export const DEFAULT_DESCRIPTION =
   'Odie explains why football betting odds move, and whether the current price is value or a trap.'
 

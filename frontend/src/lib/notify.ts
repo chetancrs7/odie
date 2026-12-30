@@ -11,11 +11,11 @@ export function errorMessage(error: unknown): string {
   }
   switch (error.code) {
     case 'network_error':
-      return 'Cannot reach the API — it may be waking up.'
+      return 'Cannot reach the API. It may be waking up.'
     case 'rate_limited':
       return error.retryAfter === null
         ? error.message
-        : `Rate limit — try again in ${error.retryAfter}s.`
+        : `Rate limit reached. Try again in ${error.retryAfter}s.`
     case 'guardrail_blocked': {
       const { details } = error
       const categories = details && !Array.isArray(details) ? details.categories : null
