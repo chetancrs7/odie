@@ -85,7 +85,11 @@ export default function OddsPage() {
   const start = since ?? openedAt(series)
 
   return (
-    <Page title="Odds history" subtitle={subtitle}>
+    <Page
+      title="Odds history"
+      subtitle={subtitle}
+      about={`${match.home_team} v ${match.away_team}`}
+    >
       <Group justify="space-between" gap={12}>
         <MarketControl value={selection} onChange={setSelection} />
         <Group gap={12}>

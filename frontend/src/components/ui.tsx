@@ -1,17 +1,27 @@
 import { Switch, Tooltip } from '@mantine/core'
 import type { CSSProperties, ReactElement, ReactNode } from 'react'
 
+import { useDocumentMeta } from '@/hooks/useDocumentMeta'
+import { MAIN_ID } from '@/utils/links'
+
 import { TopBarTools } from './TopBarTools'
 import classes from './ui.module.css'
 
 export const NOT_AVAILABLE = 'Not available yet'
 
-type PageProps = { title: string; subtitle?: ReactNode; children: ReactNode }
+type PageProps = {
+  title: string
+  subtitle?: ReactNode
+  /** What the page is about, such as a match. Only for the browser tab. */
+  about?: string
+  children: ReactNode
+}
 
 /** The top bar of a page and what is below it */
-export function Page({ title, subtitle, children }: PageProps) {
+export function Page({ title, subtitle, about, children }: PageProps) {
+  useDocumentMeta({ title: [about, title, 'Odie'].filter(Boolean).join(' · ') })
   return (
-    <main className={classes.page}>
+    <main id={MAIN_ID} tabIndex={-1} className={classes.page}>
       <div className={classes.topBar}>
         <div className={classes.heading}>
           <h1 className="t-page">{title}</h1>

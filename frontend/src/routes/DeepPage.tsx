@@ -24,7 +24,14 @@ import { useMatchDetail } from '@/hooks/useMatchDetail'
 import { useMatchOdds } from '@/hooks/useMatchOdds'
 import { useReport } from '@/hooks/useReport'
 import { useSelectedMatch } from '@/hooks/useSelectedMatch'
-import { formatDayTime, formatSeconds, formatTime, lowerDay, plural } from '@/utils/format'
+import {
+  matchName,
+  formatDayTime,
+  formatSeconds,
+  formatTime,
+  lowerDay,
+  plural,
+} from '@/utils/format'
 import { PATHS, withMatch } from '@/utils/links'
 import { type AgentStep, agentSteps, estimatedChance, traceFromReport } from '@/utils/report'
 import { marketAndOutcome } from '@/utils/selection'
@@ -99,7 +106,11 @@ function StartAnalysis({ page, match }: StartProps) {
     )
 
   return (
-    <Page title="Deep analysis" subtitle={SUBTITLE}>
+    <Page
+      title="Deep analysis"
+      subtitle={SUBTITLE}
+      about={`${match.home_team} v ${match.away_team}`}
+    >
       <Group justify="space-between" gap={12}>
         <MatchPicker match={match} onChange={setMatch} />
         <Group gap={12}>
@@ -133,6 +144,7 @@ function StartAnalysis({ page, match }: StartProps) {
                 min={1}
                 max={99}
                 allowDecimal={false}
+                clampBehavior="strict"
                 value={estimate}
                 onChange={setEstimate}
               />
@@ -244,6 +256,7 @@ function RunningAnalysis({ match, selection, onDone }: RunningProps) {
   return (
     <Page
       title="Deep analysis"
+      about={`${match.home_team} v ${match.away_team}`}
       subtitle={
         startedAt
           ? `Started at ${formatTime(new Date(startedAt).toISOString())}, usually takes a minute or two`
@@ -419,10 +432,12 @@ function Report({ analysis, isOwn }: { analysis: AnalysisOut; isOwn: boolean }) 
   const trace = traceFromReport(report)
   const took = formatSeconds(analysis.latency_ms)
   const chance = estimatedChance(report)
+  const ownEstimate = report.meta?.user_estimate
 
   return (
     <Page
       title="Deep analysis"
+      about={matchName(analysis.match_label)}
       subtitle={`Finished ${lowerDay(formatDayTime(analysis.created_at_iso))}${took && `, took ${took}`}`}
     >
       <Columns side={360} gap={20}>
@@ -456,7 +471,12 @@ function Report({ analysis, isOwn }: { analysis: AnalysisOut; isOwn: boolean }) 
             <h2 className="t-section" style={{ marginBottom: 8 }}>
               Price against estimate
             </h2>
-            <EstimateFigures series={series} chance={chance} confidence={analysis.confidence} />
+            <EstimateFigures
+              series={series}
+              chance={chance}
+              confidence={analysis.confidence}
+              ownEstimate={isOwn ? ownEstimate : null}
+            />
           </Card>
           <Card padding={19} gap={16}>
             <h2 className="t-section">How this was made</h2>

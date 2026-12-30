@@ -9,11 +9,14 @@ import { PublicPage } from '@/components/PublicPage'
 import { QueryError } from '@/components/QueryError'
 import { ReportView } from '@/components/ReportView'
 import { Card, EmptyState } from '@/components/ui'
+import { useDocumentMeta } from '@/hooks/useDocumentMeta'
 import { useMatchDetail } from '@/hooks/useMatchDetail'
 import { useMatchOdds } from '@/hooks/useMatchOdds'
 import { useShareReport } from '@/hooks/useReport'
 import { logger } from '@/logger'
-import { formatDayTime, formatPrice, lowerDay } from '@/utils/format'
+import { formatDayTime, formatPrice, lowerDay, matchName } from '@/utils/format'
+import { isWithoutText } from '@/utils/report'
+import { VERDICTS } from '@/utils/verdicts'
 import { averagePrice, type PriceSeries } from '@/utils/prices'
 
 import classes from './ReportPage.module.css'
@@ -22,6 +25,14 @@ import classes from './ReportPage.module.css'
 export default function ReportPage() {
   const { shareToken = '' } = useParams()
   const { data, error, isFetching, refetch } = useShareReport(shareToken)
+  useDocumentMeta({
+    title: data
+      ? `${matchName(data.match_label)}: ${VERDICTS[data.verdict].label} · Odie`
+      : 'Shared report · Odie',
+    description:
+      data && !isWithoutText(data.report) ? data.report.summary?.slice(0, 160) : undefined,
+    url: window.location.origin + window.location.pathname,
+  })
   const isMissing = error instanceof ApiError && error.status === 404
 
   return (
@@ -59,7 +70,7 @@ function SharedReport({ analysis }: { analysis: AnalysisOut }) {
         </p>
         <p>{isFailed ? 'The current prices could not be loaded.' : priceSince(series, analysis)}</p>
       </div>
-      <ReportView analysis={analysis} kickoff={kickoff} series={series} />
+      <ReportView analysis={analysis} kickoff={kickoff} series={series} isPageTitle />
       <Card padding={19}>
         <h2 className="t-section">About this report</h2>
         <p className="t-body c-secondary" style={{ marginTop: 8 }}>

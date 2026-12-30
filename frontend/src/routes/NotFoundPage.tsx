@@ -1,7 +1,9 @@
 import { PublicPage } from '@/components/PublicPage'
 import { Card, EmptyState } from '@/components/ui'
+import { useDocumentMeta } from '@/hooks/useDocumentMeta'
 
 export default function NotFoundPage() {
+  useDocumentMeta({ title: 'Page not found · Odie' })
   return (
     <PublicPage>
       <Card>

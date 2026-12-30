@@ -62,7 +62,11 @@ export default function QuickPage() {
   const isLoading = known.isPending || (asked !== null && opened.isPending)
 
   return (
-    <Page title="Quick analysis" subtitle="A short verdict on one market, usually in seconds">
+    <Page
+      title="Quick analysis"
+      subtitle="A short verdict on one market, usually in seconds"
+      about={match && `${match.home_team} v ${match.away_team}`}
+    >
       <Group justify="space-between" gap={12}>
         <MatchPicker match={match} onChange={setMatch} />
         <Group gap={12}>

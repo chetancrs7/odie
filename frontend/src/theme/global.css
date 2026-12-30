@@ -274,3 +274,39 @@ a {
   padding: 6px 16px;
   background: var(--odie-verdict-wait-bg);
 }
+
+.skip-link {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 400;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--odie-bg-ink);
+  color: var(--odie-text-on-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.skip-link:not(:focus) {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* It only gets the focus from that link. */
+main:focus {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

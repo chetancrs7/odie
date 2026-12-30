@@ -10,10 +10,12 @@ type Props = {
   /** Odie's estimate of the chance */
   chance: number | null
   confidence?: number | null
+  /** What the user thought the chance was */
+  ownEstimate?: number | null
   dense?: boolean
 }
 
-export function EstimateFigures({ series, chance, confidence, dense }: Props) {
+export function EstimateFigures({ series, chance, confidence, ownEstimate, dense }: Props) {
   const average = averagePrice(series)
   const items = [
     { label: 'Average price now', value: formatPrice(average) },
@@ -23,6 +25,9 @@ export function EstimateFigures({ series, chance, confidence, dense }: Props) {
   ]
   if (confidence !== undefined) {
     items.push({ label: 'Confidence', value: confidenceWord(confidence) })
+  }
+  if (typeof ownEstimate === 'number') {
+    items.push({ label: 'Your own estimate', value: formatChance(ownEstimate) })
   }
   return <Figures items={items} dense={dense} />
 }

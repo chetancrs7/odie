@@ -6,6 +6,7 @@ import { useHealthCheck } from '@/hooks/useHealthCheck'
 import { ColdStartBanner } from './ColdStartBanner'
 import { DeepRunProvider } from './DeepRunProvider'
 import { Sidebar } from './Sidebar'
+import { SkipToContent } from './SkipToContent'
 
 // The router calls every page that was opened directly "default", and would scroll it to where
 // the last one was. With a key of its own it starts at the top.
@@ -16,6 +17,7 @@ export function AppFrame() {
   const { status, retry } = useHealthCheck()
   return (
     <>
+      <SkipToContent />
       <ColdStartBanner status={status} onRetry={retry} />
       <Outlet />
       <ScrollRestoration getKey={({ key }) => (key === 'default' ? FIRST_PAGE_KEY : key)} />
