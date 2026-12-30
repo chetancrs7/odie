@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { calibration, profile, reliability } from '@/api/endpoints'
-import type { RiskAppetite, UserProfileOut } from '@/api/types'
+import type { UserProfileIn, UserProfileOut } from '@/api/types'
 import { useAuth } from '@/auth/useAuth'
 import { showError } from '@/lib/notify'
 
@@ -13,19 +13,20 @@ export function useProfile() {
   })
 }
 
-export function useSaveRisk() {
+export function useSaveProfile() {
   const { subject } = useAuth()
   const queryClient = useQueryClient()
   return useMutation({
     // Saving replaces the whole profile, so the other settings have to be sent along.
-    mutationFn: ({ current, risk }: { current: UserProfileOut; risk: RiskAppetite }) =>
+    mutationFn: ({ current, changes }: { current: UserProfileOut; changes: UserProfileIn }) =>
       profile.put({
-        risk_appetite: risk,
+        risk_appetite: current.risk_appetite,
         bankroll_band: current.bankroll_band,
         max_exposure_pct: current.max_exposure_pct,
         books: current.books,
         leagues: current.leagues,
         depth_default: current.depth_default,
+        ...changes,
       }),
     onSuccess: (saved) => queryClient.setQueryData(['profile', subject], saved),
     onError: (error) => showError(error, 'Your risk profile was not saved'),

@@ -1,7 +1,7 @@
-import { Button, Group, SegmentedControl, Slider } from '@mantine/core'
+import { Button, Group, NumberInput, SegmentedControl, Slider } from '@mantine/core'
 import { useState } from 'react'
 
-import type { RiskAppetite, Verdict } from '@/api/types'
+import type { BankrollBand, RiskAppetite, UserProfileIn, Verdict } from '@/api/types'
 import { PageSkeleton } from '@/components/LoadingStates'
 import { QueryError } from '@/components/QueryError'
 import {
@@ -17,21 +17,33 @@ import {
 import { VerdictBadge } from '@/components/VerdictBadge'
 import { VERDICTS } from '@/utils/verdicts'
 import { useBoard } from '@/hooks/useBoard'
-import { useProfile, useSaveRisk } from '@/hooks/useProfile'
+import { useProfile, useSaveProfile } from '@/hooks/useProfile'
 import { confidenceWord, plural } from '@/utils/format'
 import { RISK_LEVELS, verdictFor } from '@/utils/risk'
 
 import classes from './RiskPage.module.css'
 
+// The amounts are the ones that the API calculates with.
+const BANKROLLS: Record<BankrollBand, { label: string; amount: string }> = {
+  small: { label: 'Small', amount: '200' },
+  medium: { label: 'Medium', amount: '1,000' },
+  large: { label: 'Large', amount: '5,000' },
+}
 const LEVELS = Object.keys(RISK_LEVELS) as RiskAppetite[]
 
 export default function RiskPage() {
   const { data, error, isFetching, refetch } = useProfile()
-  const save = useSaveRisk()
-  const [chosen, setChosen] = useState<RiskAppetite | null>(null)
+  const save = useSaveProfile()
+  const [changes, setChanges] = useState<UserProfileIn>({})
+  const current = { ...data, ...changes }
   const saved = data?.risk_appetite ?? 'balanced'
-  const risk = chosen ?? saved
-  const hasChanged = risk !== saved
+  const risk = current.risk_appetite ?? saved
+  const bankroll = current.bankroll_band ?? null
+  const largest = current.max_exposure_pct
+  const hasChanged =
+    data !== undefined &&
+    (Object.keys(changes) as (keyof UserProfileIn)[]).some((key) => current[key] !== data[key])
+  const change = (values: UserProfileIn) => setChanges((all) => ({ ...all, ...values }))
   const { minEv, minConfidence } = RISK_LEVELS[risk]
 
   return (
@@ -53,8 +65,8 @@ export default function RiskPage() {
             <Card padding={23}>
               <h2 className="t-section">How cautious should Odie be?</h2>
               <p className="t-body c-secondary" style={{ marginTop: 4 }}>
-                This changes how large a gap we need before we call a price Value. It never suggests
-                an amount to bet.
+                This changes how large a gap we need before we call a price Value, and which stake
+                the bet slip check finds fitting.
               </p>
               <fieldset className={classes.choices} aria-label="How cautious should Odie be?">
                 {LEVELS.map((level) => (
@@ -64,10 +76,64 @@ export default function RiskPage() {
                     label={RISK_LEVELS[level].label}
                     hint={RISK_LEVELS[level].hint}
                     checked={risk === level}
-                    onSelect={() => setChosen(level)}
+                    onSelect={() => change({ risk_appetite: level })}
                   />
                 ))}
               </fieldset>
+            </Card>
+            <Card padding="23px 23px 12px">
+              <h2 className="t-section">Your bankroll</h2>
+              <p className="t-small c-secondary">
+                Only used when you check a bet on the bet slip page. Odie calculates with a round
+                amount, not with your real balance.
+              </p>
+              <Rows>
+                <div className={classes.tune}>
+                  <div>
+                    <p className="t-strong">Money set aside for betting</p>
+                    <p className="t-small c-secondary">
+                      {bankroll
+                        ? `We calculate with ${BANKROLLS[bankroll].amount}.`
+                        : 'Without it, we cannot tell whether a stake is too high.'}
+                    </p>
+                  </div>
+                  <SegmentedControl
+                    aria-label="Money set aside for betting"
+                    value={bankroll ?? ''}
+                    onChange={(value) =>
+                      change({ bankroll_band: value === '' ? null : (value as BankrollBand) })
+                    }
+                    data={[
+                      { value: '', label: 'Not set' },
+                      ...Object.entries(BANKROLLS).map(([value, { label }]) => ({ value, label })),
+                    ]}
+                  />
+                </div>
+                <div className={classes.tune}>
+                  <div>
+                    <p className="t-strong">Largest stake</p>
+                    <p className="t-small c-secondary">
+                      The most you want to put on one bet, from 0.5% to 10%.
+                    </p>
+                  </div>
+                  <NumberInput
+                    aria-label="Largest stake"
+                    suffix="%"
+                    min={0.5}
+                    max={10}
+                    step={0.5}
+                    decimalScale={1}
+                    clampBehavior="strict"
+                    w={96}
+                    value={largest === undefined ? '' : Number((largest * 100).toFixed(1))}
+                    onChange={(value) =>
+                      typeof value === 'number' &&
+                      value >= 0.5 &&
+                      change({ max_exposure_pct: Number((value / 100).toFixed(3)) })
+                    }
+                  />
+                </div>
+              </Rows>
             </Card>
             <Card padding="23px 23px 12px">
               <h2 className="t-section">Fine-tune</h2>
@@ -137,12 +203,12 @@ export default function RiskPage() {
                 disabled={!hasChanged}
                 loading={save.isPending}
                 onClick={() =>
-                  save.mutate({ current: data, risk }, { onSuccess: () => setChosen(null) })
+                  save.mutate({ current: data, changes }, { onSuccess: () => setChanges({}) })
                 }
               >
                 Save changes
               </Button>
-              <Button variant="default" disabled={!hasChanged} onClick={() => setChosen(null)}>
+              <Button variant="default" disabled={!hasChanged} onClick={() => setChanges({})}>
                 Discard
               </Button>
               <p role="status" className="t-small c-secondary">
