@@ -13,4 +13,4 @@ ALLOW (allowed=true) when the input:
 - Asks a normal question about whether a claim is priced in
 - Is a plain statement about the match
 
-Return a GuardrailVerdict JSON object. Be conservative: if unsure, allow — regex checks already ran.
+Return a GuardrailVerdict JSON object. Be conservative: if unsure, allow, because regex checks already ran.

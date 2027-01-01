@@ -15,7 +15,7 @@ from app.agents.prompts import render_prompt
 from app.agents.schemas import FinalReport
 from app.agents.state import OdyxState
 
-QUICK_MODE_NOTE = "Quick take — run deep analysis for full reasoning and citations."
+QUICK_MODE_NOTE = "Quick take. Run deep analysis for full reasoning and citations."
 
 UNAVAILABLE = {
     **FinalReport(

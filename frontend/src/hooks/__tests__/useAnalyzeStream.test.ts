@@ -85,7 +85,7 @@ it('reports errors in words for the user', () => {
   const cause = new ApiError(429, 'rate_limited', 'Too many requests', null, 90)
   act(() => result.current.start(BODY))
   act(() => handlers.onError?.({ message: cause.message, retryable: false, cause }))
-  expect(result.current.error).toBe('Rate limit — try again in 90s.')
+  expect(result.current.error).toBe('Rate limit reached. Try again in 90s.')
 })
 
 it('cancelling stops the request and keeps what has arrived', () => {

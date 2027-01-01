@@ -17,7 +17,7 @@ REPORT = {
     "verdict": "WAIT",
     "confidence": 0.5,
     "ev_pct": -1.2,
-    "summary": "Fair price — nothing to do.",
+    "summary": "Fair price, nothing to do.",
     "narrative": "## Verdict\nWait.",
     "bull_case": ["Sharp books moved."],
     "bear_case": [],

@@ -130,7 +130,7 @@ async def test_line_analyst_uses_mcp_for_precedents(
     (search,) = mcp_client.calls_to("search_precedents")
     assert search["query"].startswith("Arsenal vs Chelsea, league EPL, selection 1x2_home")
     assert len(mcp_client.calls_to("search_news")) == 1
-    assert "precedent:1 — Steam move across 3 sharp books | type=sharp" in fake_llm.prompts[0]
+    assert "precedent:1 | Steam move across 3 sharp books | type=sharp" in fake_llm.prompts[0]
     assert len(result["precedents"]) == 2
     assert result["trace"][0]["summary"].endswith(", 2 precedents, 1 citations dropped")
     # The unknown item is dropped.

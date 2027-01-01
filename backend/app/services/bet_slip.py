@@ -42,23 +42,23 @@ VALID_SELECTIONS = frozenset(
 MUTUALLY_EXCLUSIVE_PAIRS: list[tuple[frozenset[str], str]] = [
     (
         frozenset({"1x2_home", "1x2_draw"}),
-        "Home win and draw are mutually exclusive — cannot both occur.",
+        "Home win and draw are mutually exclusive and cannot both occur.",
     ),
     (
         frozenset({"1x2_home", "1x2_away"}),
-        "Home win and away win are mutually exclusive — cannot both occur.",
+        "Home win and away win are mutually exclusive and cannot both occur.",
     ),
     (
         frozenset({"1x2_draw", "1x2_away"}),
-        "Draw and away win are mutually exclusive — cannot both occur.",
+        "Draw and away win are mutually exclusive and cannot both occur.",
     ),
     (
         frozenset({"ou25_over", "ou25_under"}),
-        "Over 2.5 and under 2.5 are mutually exclusive — cannot both occur.",
+        "Over 2.5 and under 2.5 are mutually exclusive and cannot both occur.",
     ),
     (
         frozenset({"btts_yes", "btts_no"}),
-        "BTTS yes and no are mutually exclusive — cannot both occur.",
+        "BTTS yes and no are mutually exclusive and cannot both occur.",
     ),
 ]
 
@@ -66,11 +66,11 @@ MUTUALLY_EXCLUSIVE_PAIRS: list[tuple[frozenset[str], str]] = [
 POSITIVE_PAIRS: list[tuple[frozenset[str], str]] = [
     (
         frozenset({"1x2_home", "ou25_over"}),
-        "Home win + over 2.5 are positively correlated — high-scoring matches rarely end level.",
+        "Home win + over 2.5 are positively correlated: high-scoring matches rarely end level.",
     ),
     (
         frozenset({"1x2_away", "ou25_over"}),
-        "Away win + over 2.5 are positively correlated — high-scoring matches rarely end level.",
+        "Away win + over 2.5 are positively correlated: high-scoring matches rarely end level.",
     ),
     (
         frozenset({"1x2_home", "btts_no"}),
@@ -82,19 +82,19 @@ POSITIVE_PAIRS: list[tuple[frozenset[str], str]] = [
     ),
     (
         frozenset({"1x2_draw", "ou25_under"}),
-        "Draw + under 2.5 are positively correlated — most draws end 0-0 or 1-1.",
+        "Draw + under 2.5 are positively correlated: most draws end 0-0 or 1-1.",
     ),
     (
         frozenset({"1x2_draw", "btts_yes"}),
-        "Draw + BTTS yes often occur together — every draw except 0-0 has both teams scoring.",
+        "Draw + BTTS yes often occur together: every draw except 0-0 has both teams scoring.",
     ),
     (
         frozenset({"ou25_over", "btts_yes"}),
-        "Over 2.5 + BTTS yes are positively correlated — many goals usually mean both teams score.",
+        "Over 2.5 + BTTS yes are positively correlated: many goals usually mean both teams score.",
     ),
     (
         frozenset({"ou25_under", "btts_no"}),
-        "Under 2.5 + BTTS no are positively correlated — every score under 2.5 except 1-1.",
+        "Under 2.5 + BTTS no are positively correlated: every score under 2.5 except 1-1.",
     ),
 ]
 
@@ -102,35 +102,35 @@ POSITIVE_PAIRS: list[tuple[frozenset[str], str]] = [
 NEGATIVE_PAIRS: list[tuple[frozenset[str], str]] = [
     (
         frozenset({"1x2_home", "btts_yes"}),
-        "Home win + BTTS yes are negatively correlated — many home wins are to nil (1-0, 2-0).",
+        "Home win + BTTS yes are negatively correlated: many home wins are to nil (1-0, 2-0).",
     ),
     (
         frozenset({"1x2_away", "btts_yes"}),
-        "Away win + BTTS yes are negatively correlated — many away wins are to nil (0-1, 0-2).",
+        "Away win + BTTS yes are negatively correlated: many away wins are to nil (0-1, 0-2).",
     ),
     (
         frozenset({"1x2_home", "ou25_under"}),
-        "Home win + under 2.5 are negatively correlated — only 1-0 and 2-0 win both.",
+        "Home win + under 2.5 are negatively correlated: only 1-0 and 2-0 win both.",
     ),
     (
         frozenset({"1x2_away", "ou25_under"}),
-        "Away win + under 2.5 are negatively correlated — only 0-1 and 0-2 win both.",
+        "Away win + under 2.5 are negatively correlated: only 0-1 and 0-2 win both.",
     ),
     (
         frozenset({"1x2_draw", "ou25_over"}),
-        "Draw + over 2.5 rarely occur together — it takes 2-2 or higher.",
+        "Draw + over 2.5 rarely occur together: it takes 2-2 or higher.",
     ),
     (
         frozenset({"1x2_draw", "btts_no"}),
-        "Draw + BTTS no rarely occur together — only 0-0 wins both.",
+        "Draw + BTTS no rarely occur together: only 0-0 wins both.",
     ),
     (
         frozenset({"ou25_under", "btts_yes"}),
-        "Under 2.5 + BTTS yes rarely occur together — only 1-1 wins both.",
+        "Under 2.5 + BTTS yes rarely occur together: only 1-1 wins both.",
     ),
     (
         frozenset({"ou25_over", "btts_no"}),
-        "Over 2.5 + BTTS no rarely occur together — one team must score every goal (3-0, 4-0).",
+        "Over 2.5 + BTTS no rarely occur together: one team must score every goal (3-0, 4-0).",
     ),
 ]
 
@@ -220,7 +220,7 @@ def _build_summary(assessment: dict[str, Any]) -> str:
     """Describe an assessment in at most 399 characters."""
     if assessment["status"] == "multi_partial":
         parts = [
-            f"Multi-leg bet ({assessment['legs_count']} additional leg(s)) — correlation "
+            f"Multi-leg bet ({assessment['legs_count']} additional leg(s)): correlation "
             "analysis only; full EV requires analyzing all legs."
         ]
         if assessment["mutually_exclusive"]:
@@ -237,7 +237,7 @@ def _build_summary(assessment: dict[str, Any]) -> str:
     best_odds, value_lost = assessment["best_odds"], assessment["value_lost_pct"]
     if value_lost is not None and value_lost > 0.5:
         parts.append(
-            f"Best available is {best_odds:.2f} — you're losing {value_lost:.1f}% of value."
+            f"Best available is {best_odds:.2f}, so you're losing {value_lost:.1f}% of value."
         )
     elif value_lost is not None and value_lost < -0.5:
         parts.append(f"Your odds beat the current best {best_odds:.2f}.")
@@ -248,7 +248,7 @@ def _build_summary(assessment: dict[str, Any]) -> str:
     elif stake_pct:
         parts.append(f"Suggested stake: {stake_pct * 100:.2f}% of bankroll ({appetite} profile).")
     elif ev_pct <= 0:
-        parts.append("No stake suggested — EV is not positive at these odds.")
+        parts.append("No stake suggested because EV is not positive at these odds.")
 
     if best_odds is None:
         parts.append("No best-odds reference available.")
@@ -309,7 +309,7 @@ def assess_portfolio(
         _assess_legs(result, selection, legs, match_id)
     else:
         if bet_type == "multi":
-            notes.append("bet_type='multi' but no legs provided — treating as single.")
+            notes.append("bet_type='multi' but no legs provided, treating as single.")
         _assess_price(result, prob, max_exposure_pct)
         _assess_exposure(result, stake, max_exposure_pct)
     result["summary"] = _build_summary(result)
@@ -347,7 +347,7 @@ def _assess_legs(
 def _assess_price(result: dict[str, Any], prob: float | None, max_exposure_pct: float) -> None:
     """Compare the user's odds with the probability and the best price, and suggest a stake."""
     if prob is None:
-        result["notes"].append("No probability estimate available — cannot compute EV.")
+        result["notes"].append("No probability estimate available, cannot compute EV.")
         return
 
     user_odds, best_odds = result["user_odds"], result["best_odds"]
@@ -357,7 +357,7 @@ def _assess_price(result: dict[str, Any], prob: float | None, max_exposure_pct: 
         result["value_lost_pct"] = round(compute_value_lost_pct(user_odds, best_odds), 2)
 
     if result["ev_pct"] <= 0:
-        result["notes"].append("No stake suggested — EV is not positive at these odds.")
+        result["notes"].append("No stake suggested because EV is not positive at these odds.")
         return
     raw = compute_kelly_raw(prob, user_odds)
     scaled = compute_kelly_scaled(raw, result["appetite"])
@@ -376,7 +376,7 @@ def _assess_exposure(result: dict[str, Any], stake: float | None, max_exposure_p
         return
     stake_pct = compute_stake_pct(stake, result["bankroll_band"])
     if stake_pct is None:
-        result["notes"].append("Stake provided but no bankroll band set — cannot check exposure.")
+        result["notes"].append("Stake provided but no bankroll band set, cannot check exposure.")
         return
     result["current_stake_pct"] = round(stake_pct, 4)
     if stake_pct > max_exposure_pct:

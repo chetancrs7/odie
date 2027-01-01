@@ -182,7 +182,7 @@ def _check_embedding_mode(session: Session) -> None:
     if similarity < CANARY_MIN_SIMILARITY and not _canary_warned:
         _canary_warned = True
         sys.stderr.write(
-            f"WARN: embedding mode mismatch — canary similarity {similarity:.3f}. "
+            f"WARN: embedding mode mismatch, canary similarity {similarity:.3f}. "
             "Check EMBEDDING_FAST vs seed mode.\n"
         )
 

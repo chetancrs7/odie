@@ -40,7 +40,7 @@ def test_single_bet() -> None:
     assert result["suggested_stake_amount"] == result["suggested_stake"] == 4
     assert (result["current_stake_pct"], result["over_exposure"]) == (0.05, True)
     assert result["summary"] == (
-        "At odds of 1.90, EV is +4.50%. Best available is 1.98 — you're losing 4.0% of value. "
+        "At odds of 1.90, EV is +4.50%. Best available is 1.98, so you're losing 4.0% of value. "
         "Stake exceeds the balanced profile's max exposure cap."
     )
     assert "5.0% of your bankroll, exceeding the 2.0% cap" in result["notes"][0]
@@ -58,8 +58,10 @@ def test_negative_ev_gets_no_stake() -> None:
 
     assert result["ev_pct"] == -24
     assert result["kelly_fraction"] is result["suggested_stake_pct"] is None
-    assert result["notes"] == ["No stake suggested — EV is not positive at these odds."]
-    assert result["summary"].endswith("No stake suggested — EV is not positive at these odds.")
+    assert result["notes"] == ["No stake suggested because EV is not positive at these odds."]
+    assert result["summary"].endswith(
+        "No stake suggested because EV is not positive at these odds."
+    )
 
 
 def test_without_a_probability() -> None:
@@ -67,7 +69,7 @@ def test_without_a_probability() -> None:
 
     assert result["status"] == "ok"
     assert result["ev_pct"] is result["value_lost_pct"] is result["kelly_fraction"] is None
-    assert result["notes"] == ["No probability estimate available — cannot compute EV."]
+    assert result["notes"] == ["No probability estimate available, cannot compute EV."]
     assert "could not be computed" in result["summary"]
 
 
